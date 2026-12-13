@@ -113,7 +113,7 @@ describe('academic structure routes', () => {
     const response = await request(createTestApp()).get('/api/v1/branches/branch-a/sections');
     expect(response.status).toBe(200);
     expect(prismaMock.section.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ branchId: 'branch-a', branch: { collegeId: authState.collegeId } }),
+      where: expect.objectContaining({ branchId: { in: ['branch-a'] }, branch: { collegeId: authState.collegeId } }),
     }));
   });
 
