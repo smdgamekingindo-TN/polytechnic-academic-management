@@ -154,7 +154,7 @@ export async function provisionUser(input: {
         fullName: input.fullName,
         passwordHash,
         role: input.role,
-        teacherId: input.teacherId,
+        ...(input.teacherId ? { teacherId: input.teacherId } : {}),
         branchAccess: { create: branchIds.map((branchId) => ({ branchId })) },
       },
       include: { branchAccess: { select: { branchId: true } } },
