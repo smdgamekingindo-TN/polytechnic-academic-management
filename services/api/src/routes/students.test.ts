@@ -20,7 +20,9 @@ vi.mock('../middleware/authentication.js', () => ({
   authenticate: (request: express.Request, _response: express.Response, next: express.NextFunction) => {
     request.auth = {
       id: '00000000-0000-4000-8000-000000000010', email: 'admin@example.test', fullName: 'Test Admin',
-      role: authState.role, collegeId: authState.collegeId, teacherId: null, branchIds: authState.branchIds,
+      role: authState.role, collegeId: authState.collegeId,
+      teacherId: authState.role === 'TEACHER' ? '00000000-0000-4000-8000-000000000010' : null,
+      branchIds: authState.branchIds,
     };
     next();
   },
