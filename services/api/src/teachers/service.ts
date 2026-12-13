@@ -59,7 +59,7 @@ export async function getTeacher(input: {
 export async function createTeacher(input: { collegeId: string; teacherCode: string; fullName: string }) {
   return prisma.teacher.create({
     data: { collegeId: input.collegeId, teacherCode: input.teacherCode, fullName: input.fullName },
-    select: teacherSelect,
+    select: teacherSelect(),
   });
 }
 
