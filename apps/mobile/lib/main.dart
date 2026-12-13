@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import 'attendance_draft_store.dart';
 import 'auth_session_store.dart';
+import 'session_controller.dart';
 
 class ApiException implements Exception {
   const ApiException(this.statusCode, this.message);
@@ -144,6 +145,20 @@ class PamsHomePage extends StatefulWidget {
 
 class _PamsHomePageState extends State<PamsHomePage> {
   final _api = PamsApi();
+  late final SessionController _sessionController = SessionController(
+    sessionStore: widget.sessionStore,
+    onRefresh: _api.refreshSession,
+    isUnauthorized: (error) => error is ApiException && error.statusCode == 401,
+    onSessionExpired: (message) {
+      if (!mounted) return;
+      setState(() {
+        _accessToken = null;
+        _refreshToken = null;
+        _user = null;
+        _restoreError = message;
+      });
+    },
+  );
   String? _accessToken;
   String? _refreshToken;
   Map<String, dynamic>? _user;
@@ -197,6 +212,7 @@ class _PamsHomePageState extends State<PamsHomePage> {
       }
 
       if (!mounted) return;
+      _sessionController.setSession(session);
       setState(() {
         _accessToken = session['accessToken'] as String;
         _refreshToken = session['refreshToken'] as String;
@@ -211,6 +227,7 @@ class _PamsHomePageState extends State<PamsHomePage> {
 
   Future<void> _signedIn(Map<String, dynamic> result) async {
     await widget.sessionStore.save(result);
+    _sessionController.setSession(result);
     if (!mounted) return;
     setState(() {
       _accessToken = result['accessToken'] as String;
@@ -224,6 +241,7 @@ class _PamsHomePageState extends State<PamsHomePage> {
     final refresh = _refreshToken;
     // Remove local credentials first; a network failure must not keep the
     // teacher signed in on this device.
+    _sessionController.setSession(null);
     await widget.sessionStore.clear();
     if (mounted) {
       setState(() {
@@ -254,7 +272,11 @@ class _PamsHomePageState extends State<PamsHomePage> {
       );
     }
     return AttendanceHome(
-        api: _api, token: _accessToken!, user: _user!, onSignOut: _signOut);
+      api: _api,
+      sessionController: _sessionController,
+      user: _user!,
+      onSignOut: _signOut,
+    );
   }
 }
 
@@ -390,11 +412,11 @@ class AttendanceHome extends StatefulWidget {
   const AttendanceHome(
       {super.key,
       required this.api,
-      required this.token,
+      required this.sessionController,
       required this.user,
       required this.onSignOut});
   final PamsApi api;
-  final String token;
+  final SessionController sessionController;
   final Map<String, dynamic> user;
   final VoidCallback onSignOut;
   @override
@@ -442,7 +464,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       return;
     }
     try {
-      final items = await widget.api.assignments(widget.token);
+      final items = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.assignments(token),
+      );
       try {
         await _draftStore.cacheAssignments(userId: userId, assignments: items);
       } catch (_) {
@@ -502,7 +526,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     final sectionId = assignment['sectionId'] as String;
     List<Map<String, dynamic>> roster;
     try {
-      roster = await widget.api.students(widget.token, sectionId);
+      roster = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.students(token, sectionId),
+      );
       try {
         await _draftStore.cacheRoster(
           userId: userId,
@@ -551,7 +577,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
 
     List<Map<String, dynamic>> sessions = [];
     try {
-      sessions = await widget.api.sessions(widget.token, sectionId);
+      sessions = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.sessions(token, sectionId),
+      );
     } catch (_) {
       if (mounted) {
         setState(() => _rosterNotice = [
@@ -623,12 +651,14 @@ class _AttendanceHomeState extends State<AttendanceHome> {
         final draftId = item['draft_id'] as String;
         await _draftStore.startOutboxAttempt(draftId: draftId, userId: userId);
         try {
-          final sessionId = await widget.api.createSession(
-            widget.token,
-            item['assignment_id'] as String,
-            item['attendance_date'] as String,
-            (item['records'] as List).cast<Map<String, dynamic>>(),
-            clientRequestId: item['idempotency_key'] as String,
+          final sessionId = await widget.sessionController.runAuthenticated(
+            (token) => widget.api.createSession(
+              token,
+              item['assignment_id'] as String,
+              item['attendance_date'] as String,
+              (item['records'] as List).cast<Map<String, dynamic>>(),
+              clientRequestId: item['idempotency_key'] as String,
+            ),
           );
           final marked = await _draftStore.markSynced(
             id: draftId,
@@ -800,13 +830,14 @@ class _AttendanceHomeState extends State<AttendanceHome> {
 
   Future<void> _openRegister(Map<String, dynamic> session) async {
     try {
-      final details =
-          await widget.api.session(widget.token, session['id'] as String);
+      final details = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.session(token, session['id'] as String),
+      );
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => RegisterScreen(
                 api: widget.api,
-                token: widget.token,
+                sessionController: widget.sessionController,
                 session: details,
               )));
       await _loadSelected();
@@ -1073,10 +1104,10 @@ class RegisterScreen extends StatefulWidget {
   const RegisterScreen(
       {super.key,
       required this.api,
-      required this.token,
+      required this.sessionController,
       required this.session});
   final PamsApi api;
-  final String token;
+  final SessionController sessionController;
   final Map<String, dynamic> session;
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -1105,9 +1136,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
     }
     setState(() => _busy = true);
     try {
-      await widget.api.correctRecord(widget.token, id, status, reason);
-      final refreshed = await widget.api
-          .session(widget.token, widget.session['id'] as String);
+      await widget.sessionController.runAuthenticated(
+        (token) => widget.api.correctRecord(token, id, status, reason),
+      );
+      final refreshed = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.session(token, widget.session['id'] as String),
+      );
       if (mounted) {
         setState(() {
           _session = refreshed;
