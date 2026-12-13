@@ -2,7 +2,9 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { errorHandler } from './middleware/error-handler.js';
 
-export function createApp(): Express {
+export type DatabaseHealthCheck = () => Promise<void>;
+
+export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   const app = express();
 
   app.disable('x-powered-by');
@@ -13,9 +15,19 @@ export function createApp(): Express {
     response.status(200).json({ status: 'ok' });
   });
 
-  app.get('/api/v1/health/ready', (_request, response) => {
-    // Database readiness will be added with the persistence phase.
-    response.status(200).json({ status: 'ready', dependencies: { database: 'not_configured' } });
+  app.get('/api/v1/health/ready', async (_request, response) => {
+    try {
+      await checkDatabase();
+      response.status(200).json({
+        status: 'ready',
+        dependencies: { database: 'ok' },
+      });
+    } catch {
+      response.status(503).json({
+        status: 'not_ready',
+        dependencies: { database: 'unavailable' },
+      });
+    }
   });
 
   app.use((_request, response) => {
