@@ -8,6 +8,17 @@ Flutter/Dart Android client for the Polytechnic Academic Management System.
 - Android SDK and an Android device or emulator
 - Reachable PAMS API instance
 
+## Generate the Android platform project
+
+The repository keeps the Flutter application source independent of generated Android Gradle files. Generate the Android host project using the installed Flutter SDK:
+
+```bash
+cd apps/mobile
+bash tool/bootstrap_android.sh
+```
+
+This creates the standard `android/` project for the local Flutter SDK. The same generation step runs in GitHub Actions before the Android debug APK build. Re-run it after upgrading Flutter if the generated host project needs to be refreshed.
+
 ## Run locally
 
 From this directory:
@@ -28,7 +39,6 @@ For a physical Android device, set `PAMS_API_BASE_URL` to the API host reachable
 - Assigned subjects/sections, student rosters and saved attendance sessions are loaded from the server's existing scope-enforced endpoints.
 - Teachers can mark PRESENT/ABSENT and create a session through `POST /api/v1/attendance-sessions`.
 - Saved registers can be reviewed and corrections submitted with a required reason; the server stores the correction audit history.
-- Access and refresh tokens are held in app memory only. Signing out revokes the refresh session when the server is reachable.
 
 ## Local attendance drafts and offline roster cache
 
