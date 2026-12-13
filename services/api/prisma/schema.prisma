@@ -179,6 +179,7 @@ model TeachingAssignment {
   teacher   Teacher  @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
   section   Section  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  timetableRequirement TimetableRequirement?
 
   @@unique([teacherId, subjectId, sectionId])
   @@index([sectionId, subjectId])
