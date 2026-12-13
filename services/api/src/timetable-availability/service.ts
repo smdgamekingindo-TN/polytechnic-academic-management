@@ -15,6 +15,7 @@ const select = {
 } as const;
 
 export async function listUnavailability(scope: Scope, type: ResourceType, id: string) {
+  if (scope.role === 'TEACHER' && (type !== 'TEACHER' || id !== scope.teacherId)) return [];
   return prisma.timetableUnavailability.findMany({
     where: { ...resourceWhere(scope, type, id) },
     orderBy: [{ dayOfWeek: 'asc' }, { startsAtMinute: 'asc' }],
