@@ -1,7 +1,13 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import ReactDOM from 'react-dom/client';
-import { signIn, signOut, type AuthSession } from './api';
+import {
+  signIn, signOut, listBranches, listSections, listTimetables, getTimetable,
+  type AuthSession, type Branch, type Section, type TimetableSummary, type TimetableDetail,
+} from './api';
 import './styles.css';
+
+const DAY_NAMES: Record<number, string> = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
+const timeLabel = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 
 function App(): React.JSX.Element {
   const [session, setSession] = useState<AuthSession | null>(null);
@@ -9,93 +15,124 @@ function App(): React.JSX.Element {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [view, setView] = useState<'home' | 'timetable'>('home');
+  const [branches, setBranches] = useState<Branch[]>([]);
+  const [sections, setSections] = useState<Section[]>([]);
+  const [versions, setVersions] = useState<TimetableSummary[]>([]);
+  const [detail, setDetail] = useState<TimetableDetail | null>(null);
+  const [branchId, setBranchId] = useState('');
+  const [sectionId, setSectionId] = useState('');
+  const [timetableId, setTimetableId] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [timetableError, setTimetableError] = useState('');
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setError('');
-    setBusy(true);
-    try {
-      const nextSession = await signIn(email.trim(), password);
-      setSession(nextSession);
-      setPassword('');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Unable to sign in. Try again.');
-    } finally {
-      setBusy(false);
-    }
+    event.preventDefault(); setError(''); setBusy(true);
+    try { setSession(await signIn(email.trim(), password)); setPassword(''); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to sign in. Try again.'); }
+    finally { setBusy(false); }
   }
-
   async function handleLogout() {
     if (!session) return;
     setBusy(true);
-    try {
-      await signOut(session.refreshToken);
-    } catch {
-      // Clear the local session even if the network is unavailable.
-    } finally {
-      setSession(null);
-      setPassword('');
-      setBusy(false);
-    }
+    try { await signOut(session.refreshToken); } catch { /* Clear the local session even if offline. */ }
+    finally { setSession(null); setPassword(''); setView('home'); setDetail(null); setBusy(false); }
   }
 
-  if (!session) {
-    return (
-      <main className="auth-layout">
-        <section className="auth-aside">
-          <div className="brand-lockup"><span className="brand-mark">P</span><span>PAMS</span></div>
-          <div className="aside-copy">
-            <p className="eyebrow">POLYTECHNIC ACADEMIC MANAGEMENT</p>
-            <h1>One workspace for your college.</h1>
-            <p>Manage academic operations with role-based access for administrators, HODs and teachers.</p>
-          </div>
-          <span className="aside-foot">Academic workspace</span>
-        </section>
-        <section className="auth-panel">
-          <form className="login-card" onSubmit={handleLogin}>
-            <p className="eyebrow">WELCOME BACK</p>
-            <h2>Sign in to PAMS</h2>
-            <p className="muted">Use the account provided by your college administrator.</p>
-            <label htmlFor="email">Email address</label>
-            <input id="email" type="email" autoComplete="username" value={email} onChange={(event) => setEmail(event.target.value)} placeholder="name@college.edu" required />
-            <label htmlFor="password">Password</label>
-            <input id="password" type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Enter your password" required />
-            {error && <p className="form-error" role="alert">{error}</p>}
-            <button className="primary-button" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-            <p className="login-note">Access is managed by your college. There is no public sign-up.</p>
-          </form>
-        </section>
-      </main>
-    );
-  }
+  useEffect(() => {
+    if (!session) return;
+    let active = true;
+    listBranches(session.accessToken).then(items => {
+      if (!active) return;
+      setBranches(items);
+      if (items.length) setBranchId(items[0].id);
+    }).catch(reason => { if (active) setTimetableError(reason instanceof Error ? reason.message : 'Unable to load branches.'); });
+    return () => { active = false; };
+  }, [session]);
+
+  useEffect(() => {
+    if (!session || !branchId) { setSections([]); setSectionId(''); return; }
+    let active = true; setLoading(true); setTimetableError('');
+    listSections(session.accessToken, branchId).then(items => {
+      if (!active) return;
+      setSections(items); setSectionId(items[0]?.id ?? '');
+    }).catch(reason => { if (active) setTimetableError(reason instanceof Error ? reason.message : 'Unable to load sections.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [session, branchId]);
+
+  useEffect(() => {
+    if (!session || !sectionId) { setVersions([]); setTimetableId(''); setDetail(null); return; }
+    let active = true; setLoading(true); setTimetableError(''); setDetail(null);
+    listTimetables(session.accessToken, sectionId).then(items => {
+      if (!active) return;
+      setVersions(items); setTimetableId(items[0]?.id ?? '');
+    }).catch(reason => { if (active) setTimetableError(reason instanceof Error ? reason.message : 'Unable to load timetable versions.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [session, sectionId]);
+
+  useEffect(() => {
+    if (!session || !timetableId) { setDetail(null); return; }
+    let active = true; setLoading(true); setTimetableError('');
+    getTimetable(session.accessToken, timetableId).then(value => { if (active) setDetail(value); })
+      .catch(reason => { if (active) setTimetableError(reason instanceof Error ? reason.message : 'Unable to load timetable.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [session, timetableId]);
+
+  const entriesByCell = useMemo(() => {
+    const map = new Map<string, TimetableDetail['entries'][number]>();
+    detail?.entries.forEach(entry => map.set(`${entry.dayOfWeek}:${entry.periodSlot.id}`, entry));
+    return map;
+  }, [detail]);
+
+  if (!session) return (
+    <main className="auth-layout">
+      <section className="auth-aside"><div className="brand-lockup"><span className="brand-mark">P</span><span>PAMS</span></div><div className="aside-copy"><p className="eyebrow">POLYTECHNIC ACADEMIC MANAGEMENT</p><h1>One workspace for your college.</h1><p>Manage academic operations with role-based access for administrators, HODs and teachers.</p></div><span className="aside-foot">Academic workspace</span></section>
+      <section className="auth-panel"><form className="login-card" onSubmit={handleLogin}><p className="eyebrow">WELCOME BACK</p><h2>Sign in to PAMS</h2><p className="muted">Use the account provided by your college administrator.</p><label htmlFor="email">Email address</label><input id="email" type="email" autoComplete="username" value={email} onChange={event => setEmail(event.target.value)} placeholder="name@college.edu" required /><label htmlFor="password">Password</label><input id="password" type="password" autoComplete="current-password" value={password} onChange={event => setPassword(event.target.value)} placeholder="Enter your password" required />{error && <p className="form-error" role="alert">{error}</p>}<button className="primary-button" type="submit" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button><p className="login-note">Access is managed by your college. There is no public sign-up.</p></form></section>
+    </main>
+  );
 
   return (
     <main className="workspace">
-      <header className="topbar">
-        <div className="brand-lockup"><span className="brand-mark small">P</span><div><strong>PAMS</strong><span>College workspace</span></div></div>
-        <div className="account-area">
-          <div className="account-copy"><strong>{session.user.fullName}</strong><span>{session.user.role}</span></div>
-          <button className="secondary-button" type="button" onClick={handleLogout} disabled={busy}>Sign out</button>
-        </div>
-      </header>
-      <section className="welcome">
-        <p className="eyebrow">YOUR WORKSPACE</p>
-        <h1>Welcome, {session.user.fullName.split(' ')[0]}.</h1>
-        <p className="intro">You are signed in as {session.user.role.toLowerCase()}. Your available modules will appear here as each workflow is connected.</p>
-      </section>
-      <section className="module-grid" aria-label="PAMS modules">
-        <article className="module-card"><span>01</span><h2>College setup</h2><p>Branches, semesters, sections, students and staff.</p><small>Management module</small></article>
-        <article className="module-card"><span>02</span><h2>Timetable</h2><p>Generate, review and publish weekly theory and lab schedules.</p><small>Backend ready · Web view next</small></article>
-        <article className="module-card"><span>03</span><h2>Question papers</h2><p>Prepare papers and review Course Outcome mapping.</p><small>Planned module</small></article>
-        <article className="module-card"><span>04</span><h2>Marks</h2><p>Manage examination marks and approved calculations.</p><small>Planned module</small></article>
-        <article className="module-card"><span>05</span><h2>Attendance</h2><p>Review class attendance and authorized corrections.</p><small>Planned module</small></article>
-        <article className="module-card"><span>06</span><h2>Reports</h2><p>Explore academic, attendance, marks and CO reports.</p><small>Planned module</small></article>
-      </section>
+      <header className="topbar"><div className="brand-lockup"><span className="brand-mark small">P</span><div><strong>PAMS</strong><span>College workspace</span></div></div><div className="account-area"><div className="account-copy"><strong>{session.user.fullName}</strong><span>{session.user.role}</span></div><button className="secondary-button" type="button" onClick={handleLogout} disabled={busy}>Sign out</button></div></header>
+      <nav className="workspace-nav" aria-label="Main navigation"><button className={view === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => setView('home')}>Overview</button><button className={view === 'timetable' ? 'nav-item active' : 'nav-item'} onClick={() => setView('timetable')}>Weekly timetable</button></nav>
+      {view === 'home' ? <>
+        <section className="welcome"><p className="eyebrow">YOUR WORKSPACE</p><h1>Welcome, {session.user.fullName.split(' ')[0]}.</h1><p className="intro">You are signed in as {session.user.role.toLowerCase()}. Choose a module to continue.</p></section>
+        <section className="module-grid" aria-label="PAMS modules">
+          <article className="module-card"><span>01</span><h2>College setup</h2><p>Branches, semesters, sections, students and staff.</p><small>Management module</small></article>
+          <button className="module-card module-action" onClick={() => setView('timetable')}><span>02</span><h2>Timetable</h2><p>View complete weekly theory and practical schedules.</p><small>Open weekly timetable →</small></button>
+          <article className="module-card"><span>03</span><h2>Question papers</h2><p>Prepare papers and review Course Outcome mapping.</p><small>Planned module</small></article>
+          <article className="module-card"><span>04</span><h2>Marks</h2><p>Manage examination marks and approved calculations.</p><small>Planned module</small></article>
+          <article className="module-card"><span>05</span><h2>Attendance</h2><p>Review class attendance and authorized corrections.</p><small>Planned module</small></article>
+          <article className="module-card"><span>06</span><h2>Reports</h2><p>Explore academic, attendance, marks and CO reports.</p><small>Planned module</small></article>
+        </section>
+      </> : <>
+        <section className="page-heading"><div><p className="eyebrow">ACADEMIC SCHEDULE</p><h1>Weekly timetable</h1><p className="intro">Select a branch, section and timetable version to view its complete weekly schedule.</p></div><button className="secondary-button print-button" onClick={() => window.print()} disabled={!detail}>Print / Save PDF</button></section>
+        <section className="filters" aria-label="Timetable filters">
+          <label>Branch<select value={branchId} onChange={event => setBranchId(event.target.value)}><option value="">Select branch</option>{branches.map(item => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}</select></label>
+          <label>Section<select value={sectionId} onChange={event => setSectionId(event.target.value)}><option value="">Select section</option>{sections.map(item => <option key={item.id} value={item.id}>Year {item.yearOfStudy} · {item.name}</option>)}</select></label>
+          <label>Version<select value={timetableId} onChange={event => setTimetableId(event.target.value)}><option value="">Select version</option>{versions.map(item => <option key={item.id} value={item.id}>v{item.version} · {item.status}{item.name ? ` · ${item.name}` : ''}</option>)}</select></label>
+        </section>
+        {timetableError && <p className="form-error" role="alert">{timetableError}</p>}
+        {loading && <div className="empty-state">Loading timetable…</div>}
+        {!loading && !timetableError && !branches.length && <div className="empty-state">No branches are available in your account scope.</div>}
+        {!loading && !timetableError && branches.length > 0 && !sections.length && branchId && <div className="empty-state">No sections are configured for this branch.</div>}
+        {!loading && !timetableError && sections.length > 0 && !versions.length && <div className="empty-state">No timetable versions exist for this section yet.</div>}
+        {!loading && detail && <section className="timetable-sheet" id="timetable-print">
+          <div className="sheet-header"><div><p className="eyebrow">{detail.section.branch.code} · {detail.section.branch.name}</p><h2>{detail.section.name} · Year {detail.section.yearOfStudy}</h2><p>{detail.section.semester.name ?? `Semester ${detail.section.semester.number}`} · {detail.section.semester.academicYear.name}</p></div><div className={`status-pill status-${detail.status.toLowerCase()}`}>{detail.status}</div></div>
+          <div className="schedule-scroll"><table className="schedule-table"><thead><tr><th>Period</th>{detail.weeklySchedule.workingDays.map(day => <th key={day}>{DAY_NAMES[day] ?? `Day ${day}`}</th>)}</tr></thead><tbody>{detail.weeklySchedule.periodSlots.map(slot => <tr key={slot.id}><th className="period-heading"><strong>{slot.label}</strong><small>{timeLabel(slot.startsAtMinute)} – {timeLabel(slot.endsAtMinute)}</small></th>{detail.weeklySchedule.workingDays.map(day => {
+            const entry = entriesByCell.get(`${day}:${slot.id}`);
+            if (slot.type === 'BREAK') return <td className="break-cell" key={day}><span>BREAK</span></td>;
+            return <td key={day}>{entry ? <div className={`class-block ${entry.sessionType.toLowerCase()}`}><strong>{entry.teachingAssignment.subject.code}</strong><span>{entry.teachingAssignment.subject.name}</span><small>{entry.sessionType} · {entry.teachingAssignment.teacher.fullName}</small><small>{entry.room.code} · {entry.room.name}</small></div> : <span className="free-cell">—</span>}</td>;
+          })}</tr>)}</tbody></table></div>
+          <div className="sheet-footer"><span>{detail.entries.length} scheduled periods</span><span>Version {detail.version} · {detail.status}</span></div>
+        </section>}
+      </>}
       <footer>Signed in · Session credentials are held in memory for this browser tab.</footer>
     </main>
   );
 }
 
-ReactDOM.createRoot(document.getElementById('root')!).render(
-  <App />,
-);
+ReactDOM.createRoot(document.getElementById('root')!).render(<App />);
