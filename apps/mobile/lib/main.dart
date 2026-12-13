@@ -319,6 +319,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
   bool _syncingOutbox = false;
   int _queuedSyncCount = 0;
   int _blockedSyncCount = 0;
+  List<Map<String, dynamic>> _blockedOutbox = [];
   String? _error;
   String? _notice;
   static String _today() => DateTime.now().toIso8601String().substring(0, 10);
@@ -478,11 +479,33 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     if (userId == null) return;
     final queued = await _draftStore.pendingOutboxCount(userId);
     final blocked = await _draftStore.blockedOutboxCount(userId);
+    final blockedItems = await _draftStore.blockedOutboxForUser(userId);
     if (mounted) {
       setState(() {
         _queuedSyncCount = queued;
         _blockedSyncCount = blocked;
+        _blockedOutbox = blockedItems;
       });
+    }
+  }
+
+  Future<void> _retryBlockedSubmission(String draftId) async {
+    final userId = widget.user['id'] as String?;
+    if (userId == null || _syncingOutbox) return;
+    final changed = await _draftStore.retryBlockedOutbox(draftId: draftId, userId: userId);
+    if (!changed) return;
+    await _refreshOutboxCounts();
+    await _syncPendingOutbox();
+  }
+
+  Future<void> _discardBlockedSubmission(String draftId) async {
+    final userId = widget.user['id'] as String?;
+    if (userId == null) return;
+    final changed = await _draftStore.discardBlockedOutbox(draftId: draftId, userId: userId);
+    if (!changed) return;
+    await _refreshOutboxCounts();
+    if (mounted) {
+      setState(() => _notice = 'Failed submission removed. Its local draft is retained; review or edit the marks before submitting again.');
     }
   }
 
@@ -663,6 +686,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
         assignmentId: assignment['id'] as String,
         attendanceDate: _date,
         records: records,
+        idempotencyKey: _uuid.v4(),
       );
       await _refreshOutboxCounts();
       final synced = await _syncPendingOutbox();
@@ -737,6 +761,42 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                         : null,
                   ),
                 ),
+              if (_blockedOutbox.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text('Submissions needing attention', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                for (final item in _blockedOutbox)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('Attendance · ${item['attendance_date']}', style: Theme.of(context).textTheme.titleSmall),
+                          const SizedBox(height: 4),
+                          Text(item['last_error'] as String? ?? 'The server rejected this submission.'),
+                          const SizedBox(height: 8),
+                          const Text('Retry sends the exact same saved marks and request key. Remove failed submission keeps the draft so you can edit it and submit with a new request key.'),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 4,
+                            children: [
+                              OutlinedButton(
+                                onPressed: _syncingOutbox ? null : () => _retryBlockedSubmission(item['draft_id'] as String),
+                                child: const Text('Retry unchanged'),
+                              ),
+                              TextButton(
+                                onPressed: () => _discardBlockedSubmission(item['draft_id'] as String),
+                                child: const Text('Remove failed submission'),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
               if (_loading && _assignments.isEmpty)
                 const Center(
                     child: Padding(
