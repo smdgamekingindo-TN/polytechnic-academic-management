@@ -68,7 +68,9 @@ describe('weekly timetable generation engine', () => {
     const result = generateWeeklySchedule(input);
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.entries[0]!.dayOfWeek).toBe(2);
+    expect(result.entries).toHaveLength(1);
+    expect(result.entries[0]!.dayOfWeek).toBe(1);
+    expect(result.entries[0]!.periodSlotId).not.toBe('p1');
   });
 
   it('prevents two assignments from occupying the same teacher or room time', () => {
