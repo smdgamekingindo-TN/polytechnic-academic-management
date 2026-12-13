@@ -1,3 +1,5 @@
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pams_mobile/auth_session_store.dart';
 import 'package:pams_mobile/main.dart';
@@ -37,5 +39,15 @@ void main() {
     await tester.pump();
 
     expect(find.text('Enter your college email and password.'), findsOneWidget);
+  });
+
+  testWidgets('sign-in screen toggles password visibility', (tester) async {
+    await pumpApp(tester);
+
+    expect(find.byIcon(Icons.visibility_outlined), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.visibility_outlined));
+    await tester.pump();
+
+    expect(find.byIcon(Icons.visibility_off_outlined), findsOneWidget);
   });
 }

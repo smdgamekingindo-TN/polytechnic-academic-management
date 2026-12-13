@@ -51,6 +51,71 @@ export async function signOut(refreshToken: string): Promise<void> {
   if (!response.ok && response.status !== 401) throw await readError(response);
 }
 
+export async function refreshSession(refreshToken: string): Promise<AuthSession> {
+  const response = await fetch(`${API_BASE}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  });
+  if (!response.ok) throw await readError(response);
+  return await response.json() as AuthSession;
+}
+
+type AuthSessionHandler = {
+  getSession: () => AuthSession | null;
+  onSessionRefreshed: (next: AuthSession) => void;
+  onSessionExpired: () => void;
+};
+
+let authSessionHandler: AuthSessionHandler | null = null;
+let inFlightRefresh: Promise<AuthSession> | null = null;
+
+export function configureAuthSessionHandler(handler: AuthSessionHandler | null): void {
+  authSessionHandler = handler;
+}
+
+async function refreshWithSingleFlight(refreshToken: string): Promise<AuthSession> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = refreshSession(refreshToken).finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
+async function fetchWithAuth(path: string, accessToken: string, init: RequestInit = {}): Promise<Response> {
+  const makeHeaders = (token: string): Record<string, string> => ({
+    ...(init.headers as Record<string, string> | undefined),
+    Authorization: `Bearer ${token}`,
+  });
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: makeHeaders(accessToken),
+  });
+
+  if (response.status !== 401 || !authSessionHandler) {
+    return response;
+  }
+
+  const current = authSessionHandler.getSession();
+  if (!current?.refreshToken) {
+    return response;
+  }
+
+  try {
+    const next = await refreshWithSingleFlight(current.refreshToken);
+    authSessionHandler.onSessionRefreshed(next);
+    return await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: makeHeaders(next.accessToken),
+    });
+  } catch (error) {
+    authSessionHandler.onSessionExpired();
+    throw error;
+  }
+}
+
 
 export type Branch = { id: string; name: string; code: string };
 export type Section = { id: string; branchId: string; semesterId: string; yearOfStudy: number; name: string };
@@ -82,9 +147,7 @@ export type TimetableDetail = TimetableSummary & {
 };
 
 async function authenticatedRequest<T>(path: string, accessToken: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const response = await fetchWithAuth(path, accessToken);
   if (!response.ok) throw await readError(response);
   return await response.json() as T;
 }
@@ -145,15 +208,125 @@ export async function getAttendanceSession(accessToken: string, sessionId: strin
   return result.session;
 }
 export async function createAttendanceSession(accessToken: string, payload: { teachingAssignmentId: string; attendanceDate: string; records: Array<{ studentId: string; status: 'PRESENT' | 'ABSENT' }> }): Promise<{ sessionId: string }> {
-  const response = await fetch(`${API_BASE}/attendance-sessions`, {
-    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  const response = await fetchWithAuth('/attendance-sessions', accessToken, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   });
   if (!response.ok) throw await readError(response);
   return await response.json() as { sessionId: string };
 }
 export async function correctAttendanceRecord(accessToken: string, recordId: string, status: 'PRESENT' | 'ABSENT', reason: string): Promise<void> {
-  const response = await fetch(`${API_BASE}/attendance-records/${recordId}`, {
-    method: 'PATCH', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reason }),
+  const response = await fetchWithAuth(`/attendance-records/${recordId}`, accessToken, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reason }),
   });
   if (!response.ok) throw await readError(response);
+}
+
+
+
+async function postJson<T>(path: string, accessToken: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw await readError(response);
+  return await response.json() as T;
+}
+
+export async function createTimetableDraft(accessToken: string, sectionId: string, name?: string): Promise<TimetableSummary> {
+  const result = await postJson<{ timetable: TimetableSummary }>(`/sections/${sectionId}/timetables`, accessToken, name ? { name } : {});
+  return result.timetable;
+}
+
+export async function generateTimetable(accessToken: string, timetableId: string): Promise<{ entryCount: number; searchNodes: number }> {
+  return postJson<{ entryCount: number; searchNodes: number }>(`/timetables/${timetableId}/generate`, accessToken);
+}
+
+export async function transitionTimetable(
+  accessToken: string,
+  timetableId: string,
+  action: 'GENERATE' | 'PUBLISH' | 'ARCHIVE',
+): Promise<TimetableSummary> {
+  const result = await postJson<{ timetable: TimetableSummary }>(`/timetables/${timetableId}/transitions`, accessToken, { action });
+  return result.timetable;
+}
+
+export type AcademicYear = { id: string; name: string; startsOn: string; endsOn: string };
+export type Teacher = { id: string; teacherCode: string; fullName: string };
+export type Subject = { id: string; branchId: string; code: string; name: string; type: 'THEORY' | 'PRACTICAL' };
+export type Room = { id: string; branchId: string | null; code: string; name: string; type: 'CLASSROOM' | 'LABORATORY'; capacity: number };
+
+export async function createBranch(accessToken: string, payload: { name: string; code: string }): Promise<Branch> {
+  const result = await postJson<{ branch: Branch }>('/branches', accessToken, payload);
+  return result.branch;
+}
+export async function listAcademicYears(accessToken: string): Promise<AcademicYear[]> {
+  const result = await authenticatedRequest<{ academicYears: AcademicYear[] }>('/academic-years', accessToken);
+  return result.academicYears;
+}
+export async function createAcademicYear(accessToken: string, payload: { name: string; startsOn: string; endsOn: string }): Promise<AcademicYear> {
+  const result = await postJson<{ academicYear: AcademicYear }>('/academic-years', accessToken, payload);
+  return result.academicYear;
+}
+export async function listTeachers(accessToken: string): Promise<Teacher[]> {
+  const result = await authenticatedRequest<{ teachers: Teacher[] }>('/teachers', accessToken);
+  return result.teachers;
+}
+export async function createTeacher(accessToken: string, payload: { teacherCode: string; fullName: string }): Promise<Teacher> {
+  const result = await postJson<{ teacher: Teacher }>('/teachers', accessToken, payload);
+  return result.teacher;
+}
+export async function listSubjects(accessToken: string): Promise<Subject[]> {
+  const result = await authenticatedRequest<{ subjects: Subject[] }>('/subjects', accessToken);
+  return result.subjects;
+}
+export async function createSubject(accessToken: string, payload: { branchId: string; code: string; name: string; type: 'THEORY' | 'PRACTICAL' }): Promise<Subject> {
+  const result = await postJson<{ subject: Subject }>('/subjects', accessToken, payload);
+  return result.subject;
+}
+export async function listRooms(accessToken: string): Promise<Room[]> {
+  const result = await authenticatedRequest<{ rooms: Room[] }>('/rooms', accessToken);
+  return result.rooms;
+}
+export async function createRoom(accessToken: string, payload: { code: string; name: string; type: 'CLASSROOM' | 'LABORATORY'; capacity: number; branchId?: string }): Promise<Room> {
+  const result = await postJson<{ room: Room }>('/rooms', accessToken, payload);
+  return result.room;
+}
+
+
+export type AttendanceReportStudent = {
+  studentId: string;
+  pin: string;
+  fullName: string;
+  conductedSessions: number;
+  presentSessions: number;
+  absentSessions: number;
+  attendancePercentage: number;
+  isShortage: boolean;
+};
+
+export type AttendanceSummaryReport = {
+  section: {
+    id: string;
+    name: string;
+    yearOfStudy: number;
+    branch: { id: string; code: string; name: string };
+  };
+  threshold: number;
+  totalSessions: number;
+  totalStudents: number;
+  shortageCount: number;
+  students: AttendanceReportStudent[];
+};
+
+export async function getAttendanceSummaryReport(
+  accessToken: string,
+  sectionId: string,
+  threshold: number,
+): Promise<AttendanceSummaryReport> {
+  const result = await authenticatedRequest<{ report: AttendanceSummaryReport }>(
+    `/reports/attendance-summary?sectionId=${encodeURIComponent(sectionId)}&threshold=${encodeURIComponent(String(threshold))}`,
+    accessToken,
+  );
+  return result.report;
 }

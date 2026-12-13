@@ -9,6 +9,8 @@ import 'package:uuid/uuid.dart';
 
 import 'attendance_draft_store.dart';
 import 'auth_session_store.dart';
+import 'pams_theme.dart';
+import 'session_controller.dart';
 
 class ApiException implements Exception {
   const ApiException(this.statusCode, this.message);
@@ -38,13 +40,7 @@ class PamsApp extends StatelessWidget {
   Widget build(BuildContext context) => MaterialApp(
         title: 'PAMS',
         debugShowCheckedModeBanner: false,
-        theme: ThemeData(
-          useMaterial3: true,
-          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4F46E5)),
-          scaffoldBackgroundColor: const Color(0xFFF7F8FC),
-          inputDecorationTheme:
-              const InputDecorationTheme(border: OutlineInputBorder()),
-        ),
+        theme: buildPamsTheme(),
         home: PamsHomePage(sessionStore: sessionStore ?? AuthSessionStore()),
       );
 }
@@ -144,6 +140,20 @@ class PamsHomePage extends StatefulWidget {
 
 class _PamsHomePageState extends State<PamsHomePage> {
   final _api = PamsApi();
+  late final SessionController _sessionController = SessionController(
+    sessionStore: widget.sessionStore,
+    onRefresh: _api.refreshSession,
+    isUnauthorized: (error) => error is ApiException && error.statusCode == 401,
+    onSessionExpired: (message) {
+      if (!mounted) return;
+      setState(() {
+        _accessToken = null;
+        _refreshToken = null;
+        _user = null;
+        _restoreError = message;
+      });
+    },
+  );
   String? _accessToken;
   String? _refreshToken;
   Map<String, dynamic>? _user;
@@ -197,6 +207,7 @@ class _PamsHomePageState extends State<PamsHomePage> {
       }
 
       if (!mounted) return;
+      _sessionController.setSession(session);
       setState(() {
         _accessToken = session['accessToken'] as String;
         _refreshToken = session['refreshToken'] as String;
@@ -211,6 +222,7 @@ class _PamsHomePageState extends State<PamsHomePage> {
 
   Future<void> _signedIn(Map<String, dynamic> result) async {
     await widget.sessionStore.save(result);
+    _sessionController.setSession(result);
     if (!mounted) return;
     setState(() {
       _accessToken = result['accessToken'] as String;
@@ -224,6 +236,7 @@ class _PamsHomePageState extends State<PamsHomePage> {
     final refresh = _refreshToken;
     // Remove local credentials first; a network failure must not keep the
     // teacher signed in on this device.
+    _sessionController.setSession(null);
     await widget.sessionStore.clear();
     if (mounted) {
       setState(() {
@@ -254,7 +267,11 @@ class _PamsHomePageState extends State<PamsHomePage> {
       );
     }
     return AttendanceHome(
-        api: _api, token: _accessToken!, user: _user!, onSignOut: _signOut);
+      api: _api,
+      sessionController: _sessionController,
+      user: _user!,
+      onSignOut: _signOut,
+    );
   }
 }
 
@@ -276,6 +293,7 @@ class _SignInScreenState extends State<SignInScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+  bool _obscurePassword = true;
   String? _error;
 
   @override
@@ -356,10 +374,23 @@ class _SignInScreenState extends State<SignInScreen> {
                         const SizedBox(height: 14),
                         TextField(
                             controller: _password,
-                            obscureText: true,
-                            decoration: const InputDecoration(
+                            obscureText: _obscurePassword,
+                            decoration: InputDecoration(
                                 labelText: 'Password',
-                                prefixIcon: Icon(Icons.lock_outline)),
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                suffixIcon: IconButton(
+                                  tooltip: _obscurePassword
+                                      ? 'Show password'
+                                      : 'Hide password',
+                                  onPressed: () => setState(
+                                    () => _obscurePassword = !_obscurePassword,
+                                  ),
+                                  icon: Icon(
+                                    _obscurePassword
+                                        ? Icons.visibility_outlined
+                                        : Icons.visibility_off_outlined,
+                                  ),
+                                )),
                             onSubmitted: (_) => _busy ? null : _submit()),
                         if (_error != null)
                           Padding(
@@ -390,11 +421,11 @@ class AttendanceHome extends StatefulWidget {
   const AttendanceHome(
       {super.key,
       required this.api,
-      required this.token,
+      required this.sessionController,
       required this.user,
       required this.onSignOut});
   final PamsApi api;
-  final String token;
+  final SessionController sessionController;
   final Map<String, dynamic> user;
   final VoidCallback onSignOut;
   @override
@@ -404,6 +435,8 @@ class AttendanceHome extends StatefulWidget {
 class _AttendanceHomeState extends State<AttendanceHome> {
   final _draftStore = AttendanceDraftStore();
   final _uuid = const Uuid();
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
   String? _draftNotice;
   String? _rosterNotice;
   List<Map<String, dynamic>> _assignments = [];
@@ -428,6 +461,40 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     _loadAssignments();
   }
 
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  List<Map<String, dynamic>> get _filteredStudents {
+    final query = _searchQuery.trim().toLowerCase();
+    if (query.isEmpty) return _students;
+    return _students.where((student) {
+      final name = (student['fullName'] as String? ?? '').toLowerCase();
+      final pin = (student['pin'] as String? ?? '').toLowerCase();
+      return name.contains(query) || pin.contains(query);
+    }).toList();
+  }
+
+  bool get _hasSavedRegisterForDate {
+    final assignmentId = _assignmentId;
+    if (assignmentId == null) return false;
+    return _sessions.any((session) {
+      final ta = session['teachingAssignment'] as Map<String, dynamic>?;
+      final date = (session['attendanceDate'] as String? ?? '');
+      return ta?['id'] == assignmentId && date.startsWith(_date);
+    });
+  }
+
+  void _markAll(String status) {
+    setState(() {
+      _marks = {
+        for (final student in _students) student['id'] as String: status,
+      };
+    });
+  }
+
   Future<void> _loadAssignments() async {
     setState(() {
       _loading = true;
@@ -442,7 +509,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       return;
     }
     try {
-      final items = await widget.api.assignments(widget.token);
+      final items = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.assignments(token),
+      );
       try {
         await _draftStore.cacheAssignments(userId: userId, assignments: items);
       } catch (_) {
@@ -502,7 +571,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     final sectionId = assignment['sectionId'] as String;
     List<Map<String, dynamic>> roster;
     try {
-      roster = await widget.api.students(widget.token, sectionId);
+      roster = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.students(token, sectionId),
+      );
       try {
         await _draftStore.cacheRoster(
           userId: userId,
@@ -551,7 +622,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
 
     List<Map<String, dynamic>> sessions = [];
     try {
-      sessions = await widget.api.sessions(widget.token, sectionId);
+      sessions = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.sessions(token, sectionId),
+      );
     } catch (_) {
       if (mounted) {
         setState(() => _rosterNotice = [
@@ -596,6 +669,32 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     await _syncPendingOutbox();
   }
 
+  Future<void> _confirmDiscardBlockedSubmission(String draftId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove failed submission?'),
+        content: const Text(
+          'This removes the failed sync entry. Your local attendance draft '
+          'will be kept so you can review and submit it again.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await _discardBlockedSubmission(draftId);
+    }
+  }
+
   Future<void> _discardBlockedSubmission(String draftId) async {
     final userId = widget.user['id'] as String?;
     if (userId == null) return;
@@ -623,12 +722,14 @@ class _AttendanceHomeState extends State<AttendanceHome> {
         final draftId = item['draft_id'] as String;
         await _draftStore.startOutboxAttempt(draftId: draftId, userId: userId);
         try {
-          final sessionId = await widget.api.createSession(
-            widget.token,
-            item['assignment_id'] as String,
-            item['attendance_date'] as String,
-            (item['records'] as List).cast<Map<String, dynamic>>(),
-            clientRequestId: item['idempotency_key'] as String,
+          final sessionId = await widget.sessionController.runAuthenticated(
+            (token) => widget.api.createSession(
+              token,
+              item['assignment_id'] as String,
+              item['attendance_date'] as String,
+              (item['records'] as List).cast<Map<String, dynamic>>(),
+              clientRequestId: item['idempotency_key'] as String,
+            ),
           );
           final marked = await _draftStore.markSynced(
             id: draftId,
@@ -800,13 +901,14 @@ class _AttendanceHomeState extends State<AttendanceHome> {
 
   Future<void> _openRegister(Map<String, dynamic> session) async {
     try {
-      final details =
-          await widget.api.session(widget.token, session['id'] as String);
+      final details = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.session(token, session['id'] as String),
+      );
       if (!mounted) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(
           builder: (_) => RegisterScreen(
                 api: widget.api,
-                token: widget.token,
+                sessionController: widget.sessionController,
                 session: details,
               )));
       await _loadSelected();
@@ -885,7 +987,8 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                                 child: const Text('Retry unchanged'),
                               ),
                               TextButton(
-                                onPressed: () => _discardBlockedSubmission(item['draft_id'] as String),
+                                onPressed: () => _confirmDiscardBlockedSubmission(
+                                    item['draft_id'] as String),
                                 child: const Text('Remove failed submission'),
                               ),
                             ],
@@ -906,6 +1009,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                         'No teaching assignments are available for this account.'),
               if (_assignments.isNotEmpty) ...[
                 DropdownButtonFormField<String>(
+                  key: ValueKey(_assignmentId),
                   initialValue: _assignmentId,
                   isExpanded: true,
                   decoration: const InputDecoration(
@@ -920,7 +1024,8 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                             overflow: TextOverflow.ellipsis));
                   }).toList(),
                   onChanged: (value) {
-                    if (value != null) setState(() => _assignmentId = value);
+                    if (value == null || value == _assignmentId) return;
+                    setState(() => _assignmentId = value);
                     _loadSelected();
                   },
                 ),
@@ -968,17 +1073,79 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                               },
                             ),
                             const SizedBox(height: 8),
+                            if (_hasSavedRegisterForDate)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Chip(
+                                  avatar: const Icon(Icons.info_outline,
+                                      size: 18),
+                                  label: Text(
+                                    'Register already saved for $_date',
+                                  ),
+                                ),
+                              ),
+                            if (_students.isNotEmpty) ...[
+                              TextField(
+                                controller: _searchController,
+                                decoration: InputDecoration(
+                                  labelText: 'Search students by name or PIN',
+                                  prefixIcon: const Icon(Icons.search),
+                                  suffixIcon: _searchQuery.isNotEmpty
+                                      ? IconButton(
+                                          tooltip: 'Clear search',
+                                          onPressed: () {
+                                            _searchController.clear();
+                                            setState(() => _searchQuery = '');
+                                          },
+                                          icon: const Icon(Icons.clear),
+                                        )
+                                      : null,
+                                ),
+                                onChanged: (value) =>
+                                    setState(() => _searchQuery = value),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                children: [
+                                  ActionChip(
+                                    label: const Text('All present'),
+                                    onPressed: _saving
+                                        ? null
+                                        : () => _markAll('PRESENT'),
+                                  ),
+                                  ActionChip(
+                                    label: const Text('All absent'),
+                                    onPressed: _saving
+                                        ? null
+                                        : () => _markAll('ABSENT'),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                            ],
                             if (_students.isEmpty && !_loading)
                               const Padding(
                                   padding: EdgeInsets.all(16),
                                   child: Text(
                                       'No enrolled students found for this section.')),
-                            ..._students.map((student) {
+                            if (_students.isNotEmpty &&
+                                _filteredStudents.isEmpty)
+                              const Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: Text(
+                                      'No students match your search.')),
+                            ..._filteredStudents.map((student) {
                               final id = student['id'] as String;
                               final markedPresent =
                                   (_marks[id] ?? 'PRESENT') == 'PRESENT';
                               return ListTile(
                                 contentPadding: EdgeInsets.zero,
+                                minVerticalPadding: 8,
+                                onTap: () => setState(() {
+                                  _marks[id] =
+                                      markedPresent ? 'ABSENT' : 'PRESENT';
+                                }),
                                 title: Text(student['fullName'] as String,
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w600)),
@@ -1001,7 +1168,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                                     color: markedPresent
                                         ? Colors.green
                                         : Colors.red,
-                                    size: 19),
+                                    size: 22),
                               );
                             }),
                             const SizedBox(height: 12),
@@ -1073,10 +1240,10 @@ class RegisterScreen extends StatefulWidget {
   const RegisterScreen(
       {super.key,
       required this.api,
-      required this.token,
+      required this.sessionController,
       required this.session});
   final PamsApi api;
-  final String token;
+  final SessionController sessionController;
   final Map<String, dynamic> session;
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -1084,35 +1251,88 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   late Map<String, dynamic> _session = widget.session;
-  final Map<String, TextEditingController> _reasons = {};
   bool _busy = false;
 
-  @override
-  void dispose() {
-    for (final c in _reasons.values) {
-      c.dispose();
-    }
-    super.dispose();
-  }
+  Future<void> _showCorrectionSheet(Map<String, dynamic> record) async {
+    final student = record['student'] as Map<String, dynamic>;
+    final currentStatus = record['status'] as String;
+    final targetStatus = currentStatus == 'PRESENT' ? 'ABSENT' : 'PRESENT';
+    final reasonController = TextEditingController();
+    String? sheetError;
 
-  Future<void> _correct(Map<String, dynamic> record, String status) async {
-    final id = record['id'] as String;
-    final reason = (_reasons[id]?.text ?? '').trim();
-    if (reason.length < 3) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-          content: Text('Enter a correction reason (at least 3 characters).')));
-      return;
-    }
+    final submittedReason = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (sheetContext) => StatefulBuilder(
+        builder: (sheetContext, setSheetState) => Padding(
+          padding: EdgeInsets.fromLTRB(
+            20,
+            20,
+            20,
+            MediaQuery.of(sheetContext).viewInsets.bottom + 20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                student['fullName'] as String,
+                style: Theme.of(sheetContext).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                    ),
+              ),
+              Text('${student['pin']} · Change $currentStatus → $targetStatus'),
+              const SizedBox(height: 14),
+              TextField(
+                controller: reasonController,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  labelText: 'Reason for correction',
+                  hintText: 'Minimum 3 characters',
+                ),
+              ),
+              if (sheetError != null) ...[
+                const SizedBox(height: 8),
+                Text(sheetError!, style: const TextStyle(color: Colors.red)),
+              ],
+              const SizedBox(height: 14),
+              FilledButton(
+                onPressed: () {
+                  final trimmed = reasonController.text.trim();
+                  if (trimmed.length < 3) {
+                    setSheetState(
+                      () => sheetError =
+                          'Enter a correction reason (at least 3 characters).',
+                    );
+                    return;
+                  }
+                  Navigator.of(sheetContext).pop(trimmed);
+                },
+                child: Text('Set $targetStatus'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    reasonController.dispose();
+
+    if (submittedReason == null || !mounted) return;
     setState(() => _busy = true);
     try {
-      await widget.api.correctRecord(widget.token, id, status, reason);
-      final refreshed = await widget.api
-          .session(widget.token, widget.session['id'] as String);
+      await widget.sessionController.runAuthenticated(
+        (token) => widget.api.correctRecord(
+          token,
+          record['id'] as String,
+          targetStatus,
+          submittedReason,
+        ),
+      );
+      final refreshed = await widget.sessionController.runAuthenticated(
+        (token) => widget.api.session(token, widget.session['id'] as String),
+      );
       if (mounted) {
-        setState(() {
-          _session = refreshed;
-          _reasons[id]?.clear();
-        });
+        setState(() => _session = refreshed);
       }
     } catch (e) {
       if (mounted) {
@@ -1139,10 +1359,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         const SizedBox(height: 12),
         ...records.map((record) {
           final student = record['student'] as Map<String, dynamic>;
-          final id = record['id'] as String;
           final status = record['status'] as String;
-          final controller =
-              _reasons.putIfAbsent(id, TextEditingController.new);
           final corrections = (record['corrections'] as List<dynamic>? ?? [])
               .cast<Map<String, dynamic>>();
           return Card(
@@ -1165,27 +1382,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
                             label: Text(status),
                             backgroundColor: status == 'PRESENT'
                                 ? Colors.green.shade50
-                                : Colors.red.shade50)
-                      ]),
-                      TextField(
-                          controller: controller,
-                          decoration: const InputDecoration(
-                              labelText: 'Reason for correction')),
-                      const SizedBox(height: 8),
-                      Row(children: [
-                        Expanded(
-                            child: OutlinedButton(
-                                onPressed: _busy || status == 'PRESENT'
-                                    ? null
-                                    : () => _correct(record, 'PRESENT'),
-                                child: const Text('Set present'))),
+                                : Colors.red.shade50),
                         const SizedBox(width: 8),
-                        Expanded(
-                            child: OutlinedButton(
-                                onPressed: _busy || status == 'ABSENT'
-                                    ? null
-                                    : () => _correct(record, 'ABSENT'),
-                                child: const Text('Set absent'))),
+                        OutlinedButton(
+                          onPressed: _busy
+                              ? null
+                              : () => _showCorrectionSheet(record),
+                          child: const Text('Correct'),
+                        ),
                       ]),
                       if (corrections.isNotEmpty)
                         ExpansionTile(

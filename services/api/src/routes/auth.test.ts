@@ -76,4 +76,32 @@ describe('authentication routes', () => {
     expect(response.status).toBe(403);
     expect(mocks.provisionUser).not.toHaveBeenCalled();
   });
+
+  it('rotates a refresh token and returns scoped user metadata', async () => {
+    const refreshed = {
+      user: {
+        id: '11111111-1111-4111-8111-111111111111',
+        email: 'admin@example.com',
+        fullName: 'PAMS Admin',
+        role: 'ADMIN' as const,
+        collegeId: '22222222-2222-4222-8222-222222222222',
+        teacherId: null,
+        branchIds: ['branch-1'],
+      },
+      accessToken: 'new-access-token',
+      refreshToken: 'r'.repeat(48),
+      refreshTokenExpiresAt: '2027-01-01T00:00:00.000Z',
+    };
+    mocks.refreshSession.mockResolvedValue(refreshed);
+    const response = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: 'o'.repeat(48) });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual(refreshed);
+  });
+
+  it('returns 401 when refresh token is invalid or revoked', async () => {
+    mocks.refreshSession.mockResolvedValue(null);
+    const response = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: 'o'.repeat(48) });
+    expect(response.status).toBe(401);
+    expect(response.body.error.code).toBe('INVALID_REFRESH_TOKEN');
+  });
 });
