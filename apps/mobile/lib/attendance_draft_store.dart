@@ -166,10 +166,12 @@ class AttendanceDraftStore {
     required String assignmentId,
     required String attendanceDate,
     required List<Map<String, dynamic>> records,
+    String? idempotencyKey,
   }) async {
     final db = await database;
     final now = DateTime.now().toUtc().toIso8601String();
     final payload = jsonEncode(records);
+    final requestKey = idempotencyKey ?? id;
     return db.transaction((transaction) async {
       final existingDraft = await transaction.query(
         'attendance_drafts',
@@ -222,7 +224,7 @@ class AttendanceDraftStore {
         await transaction.insert('attendance_outbox', {
           'draft_id': draftId,
           'user_id': userId,
-          'idempotency_key': draftId,
+          'idempotency_key': requestKey,
           'assignment_id': assignmentId,
           'attendance_date': attendanceDate,
           'payload_json': payload,
@@ -260,6 +262,40 @@ class AttendanceDraftStore {
       'SELECT COUNT(*) AS count FROM attendance_outbox WHERE user_id = ? AND state = ?',
       [userId, 'blocked'],
     )).single['count']! as int;
+  }
+
+  Future<List<Map<String, dynamic>>> blockedOutboxForUser(String userId) async {
+    final rows = await (await database).query(
+      'attendance_outbox',
+      where: 'user_id = ? AND state = ?',
+      whereArgs: [userId, 'blocked'],
+      orderBy: 'updated_at DESC',
+    );
+    return rows.map((row) => {
+      ...row,
+      'records': (jsonDecode(row['payload_json']! as String) as List).cast<Map<String, dynamic>>(),
+    }).toList();
+  }
+
+  /// Explicitly retries the exact immutable payload with its original key.
+  Future<bool> retryBlockedOutbox({required String draftId, required String userId}) async {
+    final changed = await (await database).update('attendance_outbox', {
+      'state': 'queued',
+      'last_error': null,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, where: 'draft_id = ? AND user_id = ? AND state = ?', whereArgs: [draftId, userId, 'blocked']);
+    return changed == 1;
+  }
+
+  /// Removes only a blocked queue entry. The local draft is retained for review
+  /// and editing; a later submission receives a fresh idempotency key.
+  Future<bool> discardBlockedOutbox({required String draftId, required String userId}) async {
+    final changed = await (await database).delete(
+      'attendance_outbox',
+      where: 'draft_id = ? AND user_id = ? AND state = ?',
+      whereArgs: [draftId, userId, 'blocked'],
+    );
+    return changed == 1;
   }
 
   Future<void> startOutboxAttempt({required String draftId, required String userId}) async {
