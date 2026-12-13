@@ -464,6 +464,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       _sessions = sessions;
     });
     await _restoreDraft();
+    if (mounted) setState(() => _loading = false);
   }
 
   static String _formatCacheTime(DateTime value) {
