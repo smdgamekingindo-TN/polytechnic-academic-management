@@ -117,7 +117,7 @@ export async function saveMarks(input: {
       } else if (Number(existing.marks) !== entry.marks) {
         await tx.markEntry.update({ where: { id: existing.id }, data: { marks: entry.marks } });
         await tx.markCorrection.create({
-          data: { markEntryId: existing.id, actorId: input.userId, previousMarks: existing.marks, newMarks: entry.marks, reason: entry.reason.trim() },
+          data: { markEntryId: existing.id, actorId: input.userId, previousMarks: existing.marks, newMarks: entry.marks, reason: entry.reason!.trim() },
         });
       }
     }
