@@ -34,6 +34,32 @@ function publicUser(user: {
   };
 }
 
+
+async function resolveEffectiveBranchScope(user: {
+  id: string;
+  role: 'ADMIN' | 'HOD' | 'TEACHER';
+  collegeId: string;
+  teacherId: string | null;
+  branchAccess: { branchId: string }[];
+}) {
+  if (user.role === 'ADMIN') {
+    const branches = await prisma.branch.findMany({
+      where: { collegeId: user.collegeId },
+      select: { id: true },
+    });
+    return { ...user, branchAccess: branches.map((branch) => ({ branchId: branch.id })) };
+  }
+  if (user.role === 'TEACHER' && user.teacherId) {
+    const assignments = await prisma.teachingAssignment.findMany({
+      where: { teacherId: user.teacherId },
+      select: { section: { select: { branchId: true } } },
+    });
+    const branchIds = [...new Set(assignments.map((item) => item.section.branchId))];
+    return { ...user, branchAccess: branchIds.map((branchId) => ({ branchId })) };
+  }
+  return user;
+}
+
 async function issueSession(user: Parameters<typeof publicUser>[0]) {
   const refreshToken = createRefreshToken();
   const expiresAt = new Date(Date.now() + REFRESH_TOKEN_DAYS * 24 * 60 * 60 * 1000);
@@ -59,7 +85,7 @@ export async function login(email: string, password: string) {
     return null;
   }
 
-  return issueSession(user);
+  return issueSession(await resolveEffectiveBranchScope(user));
 }
 
 export async function refreshSession(token: string) {
@@ -111,7 +137,7 @@ export async function getAuthenticatedUser(userId: string) {
     where: { id: userId, isActive: true },
     include: { branchAccess: { select: { branchId: true } } },
   });
-  return user ? publicUser(user) : null;
+  return user ? publicUser(await resolveEffectiveBranchScope(user)) : null;
 }
 
 export async function provisionUser(input: {
