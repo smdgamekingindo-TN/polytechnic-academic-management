@@ -22,6 +22,7 @@ export async function listStudents(input: {
   collegeId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[];
   branchId?: string; academicYearId?: string; sectionId?: string; search?: string; teacherId?: string | null;
 }) {
+  if (input.role === 'TEACHER' && !input.teacherId) return [];
   const allowedBranchIds = input.role === 'ADMIN'
     ? (input.branchId ? [input.branchId] : undefined)
     : input.branchIds.filter((id) => !input.branchId || id === input.branchId);
@@ -47,6 +48,7 @@ export async function listStudents(input: {
 export async function getStudent(input: {
   collegeId: string; studentId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[]; teacherId?: string | null;
 }) {
+  if (input.role === 'TEACHER' && !input.teacherId) return null;
   return prisma.student.findFirst({
     where: {
       id: input.studentId, collegeId: input.collegeId,
