@@ -69,6 +69,24 @@ describe('student management routes', () => {
     expect(prismaMock.student.findMany).not.toHaveBeenCalled();
   });
 
+  it('limits teacher student listings to classes assigned to the authenticated teacher', async () => {
+    authState.role = 'TEACHER';
+    prismaMock.student.findMany.mockResolvedValue([]);
+    const response = await request(createTestApp()).get('/api/v1/students');
+    expect(response.status).toBe(200);
+    expect(prismaMock.student.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        enrollments: expect.objectContaining({
+          some: expect.objectContaining({
+            section: expect.objectContaining({
+              teachingAssignments: { some: { teacherId: '00000000-0000-4000-8000-000000000010' } },
+            }),
+          }),
+        }),
+      }),
+    }));
+  });
+
   it('prevents teachers from creating student records', async () => {
     authState.role = 'TEACHER';
     const response = await request(createTestApp()).post('/api/v1/students').send({
