@@ -113,3 +113,52 @@ export async function getAuthenticatedUser(userId: string) {
   });
   return user ? publicUser(user) : null;
 }
+
+export async function provisionUser(input: {
+  email: string;
+  fullName: string;
+  password: string;
+  role: 'HOD' | 'TEACHER';
+  collegeId: string;
+  teacherId?: string;
+  branchIds?: string[];
+}) {
+  const branchIds = [...new Set(input.branchIds ?? [])];
+  if (input.role === 'HOD' && branchIds.length === 0) {
+    throw new Error('HOD_BRANCH_SCOPE_REQUIRED');
+  }
+  if (input.role === 'TEACHER' && !input.teacherId) {
+    throw new Error('TEACHER_PROFILE_REQUIRED');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    if (branchIds.length > 0) {
+      const matchingBranches = await tx.branch.count({
+        where: { id: { in: branchIds }, collegeId: input.collegeId },
+      });
+      if (matchingBranches !== branchIds.length) throw new Error('INVALID_BRANCH_SCOPE');
+    }
+    if (input.teacherId) {
+      const teacher = await tx.teacher.findFirst({
+        where: { id: input.teacherId, collegeId: input.collegeId },
+        select: { id: true },
+      });
+      if (!teacher) throw new Error('INVALID_TEACHER_PROFILE');
+    }
+
+    const passwordHash = await argon2.hash(input.password, { type: argon2.argon2id });
+    const user = await tx.user.create({
+      data: {
+        collegeId: input.collegeId,
+        email: input.email.toLowerCase(),
+        fullName: input.fullName,
+        passwordHash,
+        role: input.role,
+        teacherId: input.teacherId,
+        branchAccess: { create: branchIds.map((branchId) => ({ branchId })) },
+      },
+      include: { branchAccess: { select: { branchId: true } } },
+    });
+    return publicUser(user);
+  });
+}
