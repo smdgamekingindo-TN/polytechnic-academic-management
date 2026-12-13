@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { generateWeeklySchedule, type GeneratorInput } from './engine.js';
 
 const base = (): GeneratorInput => ({
+  sectionId: 'section-1',
   workingDays: [1, 2],
   slots: [
     { id: 'p1', sequence: 1, startsAtMinute: 540, endsAtMinute: 585, type: 'PERIOD' },
