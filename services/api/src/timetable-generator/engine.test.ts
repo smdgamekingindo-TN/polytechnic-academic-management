@@ -67,7 +67,8 @@ describe('weekly timetable generation engine', () => {
     input.unavailability = [{ resourceType: 'TEACHER', resourceId: 't1', dayOfWeek: 1, startsAtMinute: 540, endsAtMinute: 585 }];
     const result = generateWeeklySchedule(input);
     expect(result.ok).toBe(true);
-    if (!result.ok) expect(result.entries[0]!.dayOfWeek).toBe(2);
+    if (!result.ok) return;
+    expect(result.entries[0]!.dayOfWeek).toBe(2);
   });
 
   it('prevents two assignments from occupying the same teacher or room time', () => {
