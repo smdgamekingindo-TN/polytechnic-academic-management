@@ -37,6 +37,8 @@ function publicUser(user: {
 
 async function resolveEffectiveBranchScope(user: {
   id: string;
+  email: string;
+  fullName: string;
   role: 'ADMIN' | 'HOD' | 'TEACHER';
   collegeId: string;
   teacherId: string | null;
