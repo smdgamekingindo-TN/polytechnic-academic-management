@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as XLSX from 'xlsx';
 import {
   importStudents, importTeachers, listAcademicYears, listSections,
@@ -37,12 +37,24 @@ export function CollegeImportPanel({ session, branches }: Props): React.JSX.Elem
   const [error, setError] = useState('');
   const [result, setResult] = useState<BulkImportResult | null>(null);
 
-  useState(() => {
+  useEffect(() => {
+    let active = true;
     listAcademicYears(session.accessToken).then(items => {
+      if (!active) return;
       setYears(items);
       setAcademicYearId(items[0]?.id ?? '');
-    }).catch(reason => setError(reason instanceof Error ? reason.message : 'Unable to load academic years.'));
-  });
+    }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'Unable to load academic years.'); });
+    return () => { active = false; };
+  }, [session.accessToken]);
+
+  useEffect(() => {
+    if (!branchId) { setSections([]); return; }
+    let active = true;
+    listSections(session.accessToken, branchId).then(items => {
+      if (active) setSections(items);
+    }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'Unable to load sections.'); });
+    return () => { active = false; };
+  }, [branchId, session.accessToken]);
 
   const mapped = useMemo(() => rows.map(row => {
     const item: Partial<Record<Field, string>> = {};
@@ -92,13 +104,6 @@ export function CollegeImportPanel({ session, branches }: Props): React.JSX.Elem
     }
   }
 
-  async function loadSections(nextBranchId: string) {
-    setBranchId(nextBranchId); setSectionId('');
-    if (!nextBranchId) { setSections([]); return; }
-    try { setSections(await listSections(session.accessToken, nextBranchId)); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to load sections.'); }
-  }
-
   async function submitImport() {
     setBusy(true); setError(''); setResult(null);
     try {
@@ -127,7 +132,7 @@ export function CollegeImportPanel({ session, branches }: Props): React.JSX.Elem
     {fileName && <p className="muted">Selected: {fileName} · {rows.length} data rows</p>}
     {kind === 'students' && <div className="import-toolbar">
       <label>Academic year<select value={academicYearId} onChange={event => setAcademicYearId(event.target.value)}><option value="">Select academic year</option>{years.map(year => <option key={year.id} value={year.id}>{year.name}</option>)}</select></label>
-      <label>Branch<select value={branchId} onChange={event => loadSections(event.target.value)}><option value="">Select branch</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.code} · {branch.name}</option>)}</select></label>
+      <label>Branch<select value={branchId} onChange={event => { setBranchId(event.target.value); setSectionId(''); }}><option value="">Select branch</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.code} · {branch.name}</option>)}</select></label>
       <label>Section<select value={sectionId} onChange={event => setSectionId(event.target.value)}><option value="">Select section</option>{sections.map(section => <option key={section.id} value={section.id}>Year {section.yearOfStudy} · {section.name}</option>)}</select></label>
     </div>}
     {headers.length > 0 && <>

@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { CollegeImportPanel } from './CollegeImportPanel';
 import {
   createBranch,
   listAcademicYears,
@@ -24,7 +23,7 @@ type Props = {
   onBranchesChanged: () => void;
 };
 
-type SetupTab = 'branches' | 'years' | 'teachers' | 'subjects' | 'rooms' | 'imports';
+type SetupTab = 'branches' | 'years' | 'teachers' | 'subjects' | 'rooms';
 
 export function CollegeSetupPanel({ session, branches, onBranchesChanged }: Props): React.JSX.Element {
   const isAdmin = session.user.role === 'ADMIN';
@@ -181,14 +180,11 @@ export function CollegeSetupPanel({ session, branches, onBranchesChanged }: Prop
         <button type="button" role="tab" aria-selected={tab === 'teachers'} className={tab === 'teachers' ? 'nav-item active' : 'nav-item'} onClick={() => setTab('teachers')}>Teachers ({teachers.length})</button>
         <button type="button" role="tab" aria-selected={tab === 'subjects'} className={tab === 'subjects' ? 'nav-item active' : 'nav-item'} onClick={() => setTab('subjects')}>Subjects ({subjects.length})</button>
         <button type="button" role="tab" aria-selected={tab === 'rooms'} className={tab === 'rooms' ? 'nav-item active' : 'nav-item'} onClick={() => setTab('rooms')}>Rooms & Labs ({rooms.length})</button>
-        <button type="button" role="tab" aria-selected={tab === 'imports'} className={tab === 'imports' ? 'nav-item active' : 'nav-item'} onClick={() => setTab('imports')}>Bulk import</button>
       </div>
 
       {error && <p className="form-error attendance-message" role="alert">{error}</p>}
       {notice && <p className="attendance-notice" role="status">{notice}</p>}
       {loading && <div className="empty-state">Loading college setup records…</div>}
-
-      {!loading && tab === 'imports' && <CollegeImportPanel session={session} branches={branches} />}
 
       {!loading && tab === 'branches' && (
         <div className="setup-grid">

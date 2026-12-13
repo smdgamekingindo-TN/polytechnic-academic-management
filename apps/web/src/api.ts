@@ -330,17 +330,3 @@ export async function getAttendanceSummaryReport(
   );
   return result.report;
 }
-
-
-export type ImportRowResult = { row: number; status: 'imported' | 'rejected'; message: string };
-export type BulkImportResult = { imported: number; rejected: number; results: ImportRowResult[] };
-export async function importStudents(accessToken: string, payload: {
-  academicYearId: string; sectionId: string; students: Array<{ pin: string; fullName: string }>;
-}): Promise<BulkImportResult> {
-  return postJson<BulkImportResult>('/imports/students', accessToken, payload);
-}
-export async function importTeachers(accessToken: string, payload: {
-  teachers: Array<{ teacherCode: string; fullName: string }>;
-}): Promise<BulkImportResult> {
-  return postJson<BulkImportResult>('/imports/teachers', accessToken, payload);
-}

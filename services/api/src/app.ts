@@ -18,7 +18,6 @@ import { timetableGenerationRouter } from './routes/timetable-generation.js';
 import { timetableLifecycleRouter } from './routes/timetable-lifecycle.js';
 import { attendanceRouter } from './routes/attendance.js';
 import { reportsRouter } from './routes/reports.js';
-import { importRouter } from './routes/imports.js';
 
 export type DatabaseHealthCheck = () => Promise<void>;
 
@@ -49,7 +48,6 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   app.use('/api/v1', timetableLifecycleRouter);
   app.use('/api/v1', attendanceRouter);
   app.use('/api/v1', reportsRouter);
-  app.use('/api/v1', importRouter);
   app.use((_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested resource was not found.' } }));
   app.use(errorHandler);
   return app;
