@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-const queryRaw = vi.fn();
-const disconnect = vi.fn();
+const { queryRaw, disconnect } = vi.hoisted(() => ({
+  queryRaw: vi.fn(),
+  disconnect: vi.fn(),
+}));
 
 vi.mock('@prisma/client', () => ({
   PrismaClient: class {
