@@ -654,7 +654,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
               {'studentId': s['id'], 'status': _marks[s['id']] ?? 'PRESENT'})
           .toList();
       final userId = widget.user['id'] as String?;
-      if (userId == null) throw StateError('The signed-in teacher account is missing its user ID.');
+      if (userId == null) {
+        throw StateError('The signed-in teacher account is missing its user ID.');
+      }
       await _draftStore.enqueueDraftForSubmission(
         id: _uuid.v4(),
         userId: userId,
