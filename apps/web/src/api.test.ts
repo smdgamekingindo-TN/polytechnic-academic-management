@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { signIn, signOut, listBranches, listSections, listTimetables, getTimetable, listTeachingAssignments, listSectionStudents, listAttendanceSessions, getAttendanceSession, createAttendanceSession, correctAttendanceRecord } from './api';
+import { signIn, signOut, listBranches, listSections, listTimetables, getTimetable, listTeachingAssignments, listSectionStudents, listAttendanceSessions, createAttendanceSession, correctAttendanceRecord } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
