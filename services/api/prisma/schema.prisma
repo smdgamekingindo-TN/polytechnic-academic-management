@@ -420,6 +420,7 @@ model TimetableLifecycleEvent {
 
 model AttendanceSession {
   id                   String   @id @default(uuid()) @db.Uuid
+  clientRequestId      String?  @unique @db.Uuid @map("client_request_id")
   teachingAssignmentId String   @db.Uuid @map("teaching_assignment_id")
   attendanceDate       DateTime @db.Date @map("attendance_date")
   createdById          String   @db.Uuid @map("created_by_id")
