@@ -369,3 +369,33 @@ export async function importTeachers(accessToken: string, payload: {
 }): Promise<BulkImportResult> {
   return postJson<BulkImportResult>('/imports/teachers', accessToken, payload);
 }
+
+
+export type MarkCorrection = { id: string; previousMarks: string | number; newMarks: string | number; reason: string; createdAt: string; actor: { id: string; fullName: string } };
+export type MarkEntry = { id: string; studentId: string; marks: string | number; updatedAt: string; student: AttendanceStudent; corrections: MarkCorrection[] };
+export type Assessment = {
+  id: string; title: string; category: string; maxMarks: string | number; assessmentDate: string | null;
+  status: 'DRAFT' | 'FINALIZED'; finalizedAt: string | null; createdAt: string;
+  teachingAssignment: TeachingAssignment; entries: MarkEntry[];
+};
+export async function listAssessments(accessToken: string, teachingAssignmentId: string): Promise<Assessment[]> {
+  const result = await authenticatedRequest<{ assessments: Assessment[] }>(`/teaching-assignments/${encodeURIComponent(teachingAssignmentId)}/assessments`, accessToken);
+  return result.assessments;
+}
+export async function getAssessment(accessToken: string, assessmentId: string): Promise<Assessment> {
+  const result = await authenticatedRequest<{ assessment: Assessment }>(`/assessments/${encodeURIComponent(assessmentId)}`, accessToken);
+  return result.assessment;
+}
+export async function createAssessment(accessToken: string, teachingAssignmentId: string, payload: { title: string; category: string; maxMarks: number; assessmentDate?: string }): Promise<Assessment> {
+  const result = await postJson<{ assessment: Assessment }>(`/teaching-assignments/${encodeURIComponent(teachingAssignmentId)}/assessments`, accessToken, payload);
+  return result.assessment;
+}
+export async function saveAssessmentMarks(accessToken: string, assessmentId: string, entries: Array<{ studentId: string; marks: number; reason?: string }>): Promise<void> {
+  const response = await fetchWithAuth(`/assessments/${encodeURIComponent(assessmentId)}/marks`, accessToken, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ entries }),
+  });
+  if (!response.ok) throw await readError(response);
+}
+export async function finalizeAssessment(accessToken: string, assessmentId: string): Promise<void> {
+  await postJson<{ assessment: { id: string; status: 'FINALIZED' } }>(`/assessments/${encodeURIComponent(assessmentId)}/finalize`, accessToken);
+}
