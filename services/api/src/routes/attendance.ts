@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../middleware/authentication.js';
-import { validateBody } from '../middleware/validation.js';
+import { RequestValidationError, validateBody } from '../middleware/validation.js';
 import { correctAttendanceRecord, createAttendanceSession, getAttendanceSession, listAttendanceSessions } from '../attendance/service.js';
 
 const router = Router();
@@ -24,12 +24,22 @@ const isPrismaCode = (error: unknown, code: string) => typeof error === 'object'
 
 router.use(authenticate);
 
-router.get('/attendance-sessions', async (request, response) => {
+router.get('/attendance-sessions', async (request, response, next) => {
+  let attendanceDate: string | undefined;
+  if (request.query.date !== undefined) {
+    const parsedDate = dateSchema.safeParse(request.query.date);
+    if (!parsedDate.success) {
+      next(new RequestValidationError(parsedDate.error.issues));
+      return;
+    }
+    attendanceDate = parsedDate.data;
+  }
+
   const sessions = await listAttendanceSessions({
     collegeId: request.auth!.collegeId, role: request.auth!.role, branchIds: request.auth!.branchIds,
     teacherId: request.auth!.teacherId,
     ...(typeof request.query.sectionId === 'string' ? { sectionId: request.query.sectionId } : {}),
-    ...(typeof request.query.date === 'string' ? { attendanceDate: request.query.date } : {}),
+    ...(attendanceDate ? { attendanceDate } : {}),
   });
   response.status(200).json({ sessions });
 });

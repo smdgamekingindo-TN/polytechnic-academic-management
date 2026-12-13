@@ -94,7 +94,7 @@ export async function refreshSession(token: string) {
   const tokenHash = hashRefreshToken(token);
   const now = new Date();
 
-  return prisma.$transaction(async (tx) => {
+  const rotated = await prisma.$transaction(async (tx) => {
     const existing = await tx.refreshSession.findUnique({
       where: { tokenHash },
       include: { user: { include: { branchAccess: { select: { branchId: true } } } } },
@@ -119,12 +119,21 @@ export async function refreshSession(token: string) {
     });
 
     return {
-      user: publicUser(existing.user),
-      accessToken: await signAccessToken(existing.user),
+      user: existing.user,
       refreshToken: nextToken,
       refreshTokenExpiresAt: nextExpiresAt.toISOString(),
     };
   });
+
+  if (!rotated) return null;
+
+  const scopedUser = await resolveEffectiveBranchScope(rotated.user);
+  return {
+    user: publicUser(scopedUser),
+    accessToken: await signAccessToken(scopedUser),
+    refreshToken: rotated.refreshToken,
+    refreshTokenExpiresAt: rotated.refreshTokenExpiresAt,
+  };
 }
 
 export async function revokeSession(token: string): Promise<void> {
