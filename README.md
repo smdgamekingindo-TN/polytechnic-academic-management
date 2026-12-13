@@ -1,12 +1,12 @@
 # Polytechnic Academic Management System (PAMS)
 
-An offline-first academic management platform for a polytechnic college. The initial client is an Android application built with Flutter and Dart, backed by a server API and a central PostgreSQL database.
+PAMS is a dual-client academic management system for a polytechnic college. It provides an Android application for teacher classroom workflows and a web workspace for Admin/HOD management, backed by one shared API and central database.
 
-> **Status:** Planning / requirements baseline. This repository scaffold documents the agreed direction; it is not a working application yet.
+> **Status:** Phase 1 foundation in progress. The repository contains an initial Flutter shell, a React web shell and an Express API foundation. Authentication, database persistence, synchronization and the six academic modules are not implemented yet.
 
 ## Product scope
 
-The original college brief defines six core modules:
+The college requirements define six core modules:
 1. College information setup
 2. Automatic weekly timetable generation
 3. Question-paper generation with Course Outcome (CO) mapping
@@ -14,35 +14,91 @@ The original college brief defines six core modules:
 5. Attendance management
 6. Reports and analytics
 
-The agreed attendance direction is teacher-operated, continuous classroom camera scanning with multi-face recognition. Recognition results are provisional until the teacher reviews and submits the session. See [Biometric Attendance](docs/security/BIOMETRIC_ATTENDANCE.md).
+Initial roles are Admin, HOD and Teacher. Student login is not part of the initial scope.
 
-## Architecture at a glance
+## Architecture
 
-- **Mobile:** Flutter + Dart
-- **Local persistence:** SQLite (through a typed persistence layer such as Drift)
-- **State management:** Riverpod (proposed)
-- **Backend:** Node.js + TypeScript + Express (proposed modular monolith)
-- **Database:** PostgreSQL + Prisma
-- **Sync:** durable outbox/inbox, idempotent operations, conflict detection
-- **CI:** GitHub Actions
+- **Android:** Flutter + Dart; teacher-focused workflows and offline-first classroom operations.
+- **Web:** React + TypeScript; Admin/HOD management, timetable administration and reports.
+- **API:** Node.js + TypeScript + Express modular monolith.
+- **Database:** PostgreSQL; Prisma is the proposed ORM for the database phase.
+- **Android local storage:** SQLite; Drift is proposed for typed persistence.
+- **Synchronization:** durable operations, idempotency, retry and conflict review.
+- **Hosting:** public internet hosting selected. The web app requires an internet connection; Android must retain approved classroom work offline and sync later.
 
-See [Architecture](docs/architecture/ARCHITECTURE.md) and [Offline Sync](docs/architecture/OFFLINE_SYNC.md).
+See [PRD](docs/product/PRD.md), [Architecture](docs/architecture/ARCHITECTURE.md) and [Offline Sync](docs/architecture/OFFLINE_SYNC.md).
 
-## Roles
-
-Initial roles from the college brief: Admin, HOD and Teacher. Student login is not part of the initial scope. Principal access, student access and other roles require explicit college approval.
-
-## Repository layout (planned)
+## Repository layout
 
 ```text
-apps/mobile/          Flutter application
-services/api/         Node.js + TypeScript API
-packages/contracts/   Shared API schemas/contracts
-docs/                 Product, architecture, security and operating docs
-.github/workflows/    CI and Android build workflows
+apps/
+  mobile/          Flutter Android application
+  web/             React + TypeScript web application
+services/
+  api/             Node.js + TypeScript + Express API
+packages/
+  contracts/       Shared API schemas/contracts (planned)
+docs/              Product, architecture, security and operating docs
+.github/workflows/ GitHub Actions CI
 ```
 
-## Documentation index
+## Local development
+
+### Requirements
+- Flutter SDK on the stable channel (Dart version supported by `apps/mobile/pubspec.yaml`).
+- Node.js 22 or later and npm.
+- PostgreSQL is not required for the current health-endpoint foundation; it will be introduced with the database phase.
+
+### Android
+```bash
+cd apps/mobile
+flutter pub get
+dart format --output=none --set-exit-if-changed .
+flutter analyze
+flutter test
+flutter run
+```
+
+### API
+```bash
+cd services/api
+npm install
+npm run dev
+```
+
+The API listens on port 4000 by default:
+- `GET /api/v1/health/live`
+- `GET /api/v1/health/ready`
+
+The readiness endpoint explicitly reports that the database is not configured yet.
+
+### Web
+```bash
+cd apps/web
+npm install
+npm run dev
+```
+
+The Vite development server prints its local URL when it starts.
+
+## CI
+
+GitHub Actions validates:
+- Flutter formatting, static analysis and tests.
+- API TypeScript type-check, tests and production compilation.
+- Web TypeScript type-check, tests and production build.
+
+## Important boundaries
+
+- The web client is online-first. Public hosting does not make it usable without internet.
+- Android offline writes must be durably stored before the app reports a successful save.
+- Attendance and marks conflicts must never be silently overwritten.
+- Face recognition is not proof of full-period presence. Recognition results require teacher review.
+- Do not automatically mark unrecognized students absent.
+- Biometric collection remains disabled until the required college privacy, legal, security, accuracy and fallback approvals are complete.
+- Use synthetic data only. Never commit secrets, production credentials, real student records, face images or biometric templates.
+
+## Documentation
 
 - [Product Requirements Document](docs/product/PRD.md)
 - [Project rules and engineering standards](CONTRIBUTING.md)
@@ -51,16 +107,5 @@ docs/                 Product, architecture, security and operating docs
 - [Biometric attendance](docs/security/BIOMETRIC_ATTENDANCE.md)
 - [Security and privacy](docs/security/SECURITY_PRIVACY.md)
 - [Roadmap](ROADMAP.md)
-- [Phased project to-do checklist](docs/PROJECT_TODO.md)
-- [Architecture decision records](docs/architecture/DECISIONS.md)
-
-## Important boundaries
-
-- Do not treat face recognition as proof of full-period presence; it proves only that a matching person was observed during a scan, subject to model error and spoofing risk.
-- Do not automatically mark unrecognized students absent. The teacher must review unresolved students.
-- Do not deploy biometric collection until the college has approved the purpose, notices, lawful basis/consent process, retention, access controls and an alternative attendance path.
-- Never commit secrets, production credentials, biometric images or real student data.
-
-## Getting started
-
-This is a documentation-first scaffold. Create the Flutter and API workspaces in the planned layout after the requirements and architecture are approved. Keep implementation decisions in `docs/architecture/DECISIONS.md`.
+- [Phased project checklist](docs/PROJECT_TODO.md)
+- [Architecture decisions](docs/architecture/DECISIONS.md)
