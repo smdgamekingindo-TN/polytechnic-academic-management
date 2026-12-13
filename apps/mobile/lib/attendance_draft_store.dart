@@ -250,27 +250,37 @@ class AttendanceDraftStore {
 
   Future<int> pendingOutboxCount(String userId) async {
     return (await (await database).rawQuery(
-      'SELECT COUNT(*) AS count FROM attendance_outbox WHERE user_id = ? AND state IN (?, ?)',
-      [userId, 'queued', 'blocked'],
+      'SELECT COUNT(*) AS count FROM attendance_outbox WHERE user_id = ? AND state = ?',
+      [userId, 'queued'],
     )).single['count']! as int;
   }
 
-  Future<void> recordOutboxAttempt({
+  Future<int> blockedOutboxCount(String userId) async {
+    return (await (await database).rawQuery(
+      'SELECT COUNT(*) AS count FROM attendance_outbox WHERE user_id = ? AND state = ?',
+      [userId, 'blocked'],
+    )).single['count']! as int;
+  }
+
+  Future<void> startOutboxAttempt({required String draftId, required String userId}) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await (await database).rawUpdate(
+      'UPDATE attendance_outbox SET attempt_count = attempt_count + 1, last_attempt_at = ?, last_error = NULL, updated_at = ? WHERE draft_id = ? AND user_id = ? AND state = ?',
+      [now, now, draftId, userId, 'queued'],
+    );
+  }
+
+  Future<void> recordOutboxFailure({
     required String draftId,
     required String userId,
-    required String? error,
+    required String error,
     bool blocked = false,
   }) async {
     await (await database).update('attendance_outbox', {
-      'last_attempt_at': DateTime.now().toUtc().toIso8601String(),
       'last_error': error,
       'state': blocked ? 'blocked' : 'queued',
       'updated_at': DateTime.now().toUtc().toIso8601String(),
     }, where: 'draft_id = ? AND user_id = ? AND state = ?', whereArgs: [draftId, userId, 'queued']);
-    await (await database).rawUpdate(
-      'UPDATE attendance_outbox SET attempt_count = attempt_count + 1 WHERE draft_id = ? AND user_id = ?',
-      [draftId, userId],
-    );
   }
 
   /// Returns false when the draft is not pending or does not belong to user.
