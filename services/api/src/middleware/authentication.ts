@@ -21,12 +21,13 @@ declare global {
 export const authenticate: RequestHandler = async (request, response, next) => {
   const authorization = request.header('authorization');
   const match = authorization?.match(/^Bearer ([^\s]+)$/i);
-  if (!match) {
+  const accessToken = match?.[1];
+  if (!accessToken) {
     response.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Authentication is required.' } });
     return;
   }
 
-  const verified = await verifyAccessToken(match[1]);
+  const verified = await verifyAccessToken(accessToken);
   if (!verified) {
     response.status(401).json({ error: { code: 'INVALID_ACCESS_TOKEN', message: 'The access token is invalid or expired.' } });
     return;
