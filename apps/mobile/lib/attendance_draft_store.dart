@@ -262,7 +262,6 @@ class AttendanceDraftStore {
     bool blocked = false,
   }) async {
     await (await database).update('attendance_outbox', {
-      'attempt_count': 1,
       'last_attempt_at': DateTime.now().toUtc().toIso8601String(),
       'last_error': error,
       'state': blocked ? 'blocked' : 'queued',
