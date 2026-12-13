@@ -23,6 +23,7 @@ Initial roles are Admin, HOD and Teacher. Student login is not part of the initi
 - **Android local storage:** SQLite; Drift is proposed for typed persistence.
 - **Synchronization:** durable operations, idempotency, retry and conflict review.
 - **Hosting:** public internet hosting selected. The web app requires internet; Android retains approved classroom work offline and syncs later.
+- **CI:** GitHub Actions validates the Flutter Android app, API and web client; successful mobile builds publish a debug APK artifact.
 
 ## API quick start
 ```bash
