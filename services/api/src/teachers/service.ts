@@ -1,8 +1,9 @@
 import { prisma } from '../db/prisma.js';
 
-const teacherSelect = {
+const teacherSelect = (branchIds?: string[]) => ({
   id: true, collegeId: true, teacherCode: true, fullName: true, createdAt: true, updatedAt: true,
   assignments: {
+    ...(branchIds ? { where: { section: { branchId: { in: branchIds } } } } : {}),
     select: {
       id: true, subjectId: true, sectionId: true, createdAt: true,
       subject: { select: { id: true, code: true, name: true, type: true } },
@@ -15,7 +16,7 @@ const teacherSelect = {
       },
     },
   },
-} as const;
+} as const);
 
 export async function listTeachers(input: {
   collegeId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[]; teacherId?: string | null; search?: string;
@@ -37,7 +38,7 @@ export async function listTeachers(input: {
       ] } : {}),
     },
     orderBy: [{ fullName: 'asc' }, { teacherCode: 'asc' }],
-    select: teacherSelect,
+    select: teacherSelect(input.role === 'HOD' ? input.branchIds : undefined),
   });
 }
 
@@ -73,7 +74,7 @@ export async function updateTeacher(input: {
     },
   });
   if (result.count !== 1) return null;
-  return prisma.teacher.findFirst({ where: { id: input.teacherId, collegeId: input.collegeId }, select: teacherSelect });
+  return prisma.teacher.findFirst({ where: { id: input.teacherId, collegeId: input.collegeId }, select: teacherSelect(input.role === 'HOD' ? input.branchIds : undefined) });
 }
 
 export async function deleteTeacher(collegeId: string, teacherId: string) {
