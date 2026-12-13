@@ -105,13 +105,11 @@ describe('student management routes', () => {
     authState.branchIds = ['branch-a'];
     prismaMock.section.findFirst.mockResolvedValue({ id: 'section-id' });
     const transaction = {
-      student: { create: vi.fn().mockResolvedValue({ id: 'student-id' }) },
-      enrollment: { create: vi.fn().mockResolvedValue({ id: 'enrollment-id' }) },
-      studentFindFirst: vi.fn(),
       student: {
         create: vi.fn().mockResolvedValue({ id: 'student-id' }),
         findFirst: vi.fn().mockResolvedValue({ id: 'student-id', pin: '26001', fullName: 'Test Student' }),
       },
+      enrollment: { create: vi.fn().mockResolvedValue({ id: 'enrollment-id' }) },
     };
     prismaMock.$transaction.mockImplementation(async (callback: (tx: typeof transaction) => Promise<unknown>) => callback(transaction));
     const response = await request(createTestApp()).post('/api/v1/students').send({
