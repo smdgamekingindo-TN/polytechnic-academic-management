@@ -22,6 +22,7 @@ model College {
   academicYears AcademicYear[]
   students      Student[]
   teachers  Teacher[]
+  users     User[]
 
   @@map("colleges")
 }
@@ -36,6 +37,7 @@ model Branch {
   college   College    @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   sections  Section[]
   subjects  Subject[]
+  userAccess UserBranchAccess[]
 
   @@unique([collegeId, code])
   @@index([collegeId, name])
@@ -130,6 +132,7 @@ model Teacher {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   assignments TeachingAssignment[]
+  user        User?
   college     College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
   @@unique([collegeId, teacherCode])
