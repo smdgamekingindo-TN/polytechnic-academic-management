@@ -322,7 +322,10 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     });
     final userId = widget.user['id'] as String?;
     if (userId == null) {
-      setState(() => _error = 'The signed-in teacher account is missing its user ID.');
+      setState(() {
+        _error = 'The signed-in teacher account is missing its user ID.';
+        _loading = false;
+      });
       return;
     }
     try {
@@ -342,8 +345,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       if (cached == null) {
         if (mounted) {
           setState(() => _error =
-              'Could not load assignments: \${_message(error)}. No offline assignment cache is available yet.');
+              'Could not load assignments: ${_message(error)}. No offline assignment cache is available yet.');
         }
+        if (mounted) setState(() => _loading = false);
         return;
       }
       if (!mounted) return;
@@ -351,7 +355,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       setState(() {
         _assignments = (cached['items'] as List).cast<Map<String, dynamic>>();
         _assignmentId = _assignments.isEmpty ? null : _assignments.first['id'] as String;
-        _rosterNotice = 'Offline mode · assignments cached \${_formatCacheTime(cachedAt)}.';
+        _rosterNotice = 'Offline mode · assignments cached ${_formatCacheTime(cachedAt)}.';
       });
     }
     if (_assignmentId != null) await _loadSelected();
@@ -396,8 +400,11 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       );
       if (cached == null || cached['sectionId'] != sectionId) {
         if (mounted) {
-          setState(() => _error =
-              'Could not load this class roster: \${_message(error)}. Open this class online once to enable offline access.');
+          setState(() {
+            _error =
+                'Could not load this class roster: ${_message(error)}. Open this class online once to enable offline access.';
+            _loading = false;
+          });
         }
         return;
       }
@@ -405,7 +412,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       final cachedAt = DateTime.parse(cached['cachedAt'] as String).toLocal();
       if (mounted) {
         setState(() => _rosterNotice =
-            'Offline roster · last refreshed \${_formatCacheTime(cachedAt)}. Verify recent enrolment changes when online.');
+            'Offline roster · last refreshed ${_formatCacheTime(cachedAt)}. Verify recent enrolment changes when online.');
       }
     }
 
@@ -433,11 +440,11 @@ class _AttendanceHomeState extends State<AttendanceHome> {
 
   static String _formatCacheTime(DateTime value) {
     final local = value.toLocal();
-    final date = '\${local.year.toString().padLeft(4, '0')}-'
-        '\${local.month.toString().padLeft(2, '0')}-'
-        '\${local.day.toString().padLeft(2, '0')}';
-    final time = '\${local.hour.toString().padLeft(2, '0')}:'
-        '\${local.minute.toString().padLeft(2, '0')}';
+    final date = '${local.year.toString().padLeft(4, '0')}-'
+        '${local.month.toString().padLeft(2, '0')}-'
+        '${local.day.toString().padLeft(2, '0')}';
+    final time = '${local.hour.toString().padLeft(2, '0')}:'
+        '${local.minute.toString().padLeft(2, '0')}';
     return '$date $time';
   }
 
