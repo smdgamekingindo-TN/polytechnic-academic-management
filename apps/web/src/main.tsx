@@ -6,6 +6,7 @@ import {
 } from './api';
 import './styles.css';
 import { AttendancePanel } from './AttendancePanel';
+import { AppShell, type WorkspaceView } from './components/AppShell';
 
 const DAY_NAMES: Record<number, string> = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
 const timeLabel = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
@@ -16,7 +17,7 @@ function App(): React.JSX.Element {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<'home' | 'timetable' | 'attendance'>('home');
+  const [view, setView] = useState<WorkspaceView>('home');
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [versions, setVersions] = useState<TimetableSummary[]>([]);
@@ -72,7 +73,7 @@ function App(): React.JSX.Element {
   }, [session]);
 
   useEffect(() => {
-    if (!session || !branchId) { setSections([]); setSectionId(''); return; }
+    if (!session || view !== 'timetable' || !branchId) { setSections([]); setSectionId(''); return; }
     let active = true; setLoading(true); setTimetableError('');
     listSections(session.accessToken, branchId).then(items => {
       if (!active) return;
@@ -80,10 +81,10 @@ function App(): React.JSX.Element {
     }).catch(reason => { if (active) setTimetableError(reason instanceof Error ? reason.message : 'Unable to load sections.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [session, branchId]);
+  }, [session, view, branchId]);
 
   useEffect(() => {
-    if (!session || !sectionId) { setVersions([]); setTimetableId(''); setDetail(null); return; }
+    if (!session || view !== 'timetable' || !sectionId) { setVersions([]); setTimetableId(''); setDetail(null); return; }
     let active = true; setLoading(true); setTimetableError(''); setDetail(null);
     listTimetables(session.accessToken, sectionId).then(items => {
       if (!active) return;
@@ -91,16 +92,16 @@ function App(): React.JSX.Element {
     }).catch(reason => { if (active) setTimetableError(reason instanceof Error ? reason.message : 'Unable to load timetable versions.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [session, sectionId]);
+  }, [session, view, sectionId]);
 
   useEffect(() => {
-    if (!session || !timetableId) { setDetail(null); return; }
+    if (!session || view !== 'timetable' || !timetableId) { setDetail(null); return; }
     let active = true; setLoading(true); setTimetableError('');
     getTimetable(session.accessToken, timetableId).then(value => { if (active) setDetail(value); })
       .catch(reason => { if (active) setTimetableError(reason instanceof Error ? reason.message : 'Unable to load timetable.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [session, timetableId]);
+  }, [session, view, timetableId]);
 
   const entriesByCell = useMemo(() => {
     const map = new Map<string, TimetableDetail['entries'][number]>();
@@ -116,9 +117,14 @@ function App(): React.JSX.Element {
   );
 
   return (
-    <main className="workspace">
-      <header className="topbar"><div className="brand-lockup"><span className="brand-mark small">P</span><div><strong>PAMS</strong><span>College workspace</span></div></div><div className="account-area"><div className="account-copy"><strong>{session.user.fullName}</strong><span>{session.user.role}</span></div><button className="secondary-button" type="button" onClick={handleLogout} disabled={busy}>Sign out</button></div></header>
-      <nav className="workspace-nav" aria-label="Main navigation"><button className={view === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => setView('home')}>Overview</button><button className={view === 'timetable' ? 'nav-item active' : 'nav-item'} onClick={() => setView('timetable')}>Weekly timetable</button><button className={view === 'attendance' ? 'nav-item active' : 'nav-item'} onClick={() => setView('attendance')}>Attendance</button></nav>
+    <AppShell
+      view={view}
+      onSelectView={setView}
+      userFullName={session.user.fullName}
+      userRole={session.user.role}
+      busy={busy}
+      onLogout={handleLogout}
+    >
       {view === 'attendance' ? <AttendancePanel session={session} branches={branches} /> : view === 'home' ? <>
         <section className="welcome"><p className="eyebrow">YOUR WORKSPACE</p><h1>Welcome, {session.user.fullName.split(' ')[0]}.</h1><p className="intro">You are signed in as {session.user.role.toLowerCase()}. Choose a module to continue.</p></section>
         <section className="module-grid" aria-label="PAMS modules">
@@ -151,8 +157,7 @@ function App(): React.JSX.Element {
           <div className="sheet-footer"><span>{detail.entries.length} scheduled periods</span><span>Version {detail.version} · {detail.status}</span></div>
         </section>}
       </>}
-      <footer>Signed in · Session credentials are held in memory for this browser tab.</footer>
-    </main>
+    </AppShell>
   );
 }
 
