@@ -225,9 +225,9 @@ export async function correctAttendanceRecord(accessToken: string, recordId: str
 
 
 async function postJson<T>(path: string, accessToken: string, body?: unknown): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
+  const response = await fetchWithAuth(path, accessToken, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json' },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   if (!response.ok) throw await readError(response);
