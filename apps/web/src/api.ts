@@ -191,8 +191,9 @@ export type AttendanceSession = {
   records?: AttendanceRecord[];
   _count?: { records: number };
 };
-export async function listTeachingAssignments(accessToken: string, sectionId: string): Promise<TeachingAssignment[]> {
-  const result = await authenticatedRequest<{ assignments: TeachingAssignment[] }>(`/teaching-assignments?sectionId=${encodeURIComponent(sectionId)}`, accessToken);
+export async function listTeachingAssignments(accessToken: string, sectionId?: string): Promise<TeachingAssignment[]> {
+  const query = sectionId ? `?sectionId=${encodeURIComponent(sectionId)}` : '';
+  const result = await authenticatedRequest<{ assignments: TeachingAssignment[] }>(`/teaching-assignments${query}`, accessToken);
   return result.assignments;
 }
 export async function listSectionStudents(accessToken: string, sectionId: string): Promise<AttendanceStudent[]> {
