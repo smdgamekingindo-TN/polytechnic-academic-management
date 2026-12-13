@@ -46,3 +46,12 @@ Admin and HOD users can record recurring weekly unavailability windows for a tea
 - Admin/HOD: `DELETE /api/v1/timetable/unavailability/:id`
 
 The API scopes resources to the authenticated college; HODs are restricted to authorized branches. Teachers can read only their own teacher unavailability. These records describe recurring weekday restrictions, not dated leave or one-off exceptions. They are inputs only; they do not yet block timetable allocations because generation and conflict detection are not implemented.
+
+
+## Versioned weekly timetable data model
+
+A section's complete weekly timetable is represented by a `TimetableVersion`. Each version belongs to exactly one section and has a monotonically assigned version number unique within that section. The status vocabulary is `DRAFT`, `GENERATED`, `PUBLISHED` and `ARCHIVED`. Creation and publication actors and timestamps are retained when present.
+
+A version contains `TimetableEntry` rows. Each entry identifies an ISO weekday, one configured period slot, the teaching assignment, the room and whether the session is theory or practical. The unique constraint on version + weekday + period slot prevents two entries occupying the same section slot in one version. Entries are stored together for theory and practical sessions; there is no separate lab timetable.
+
+This change adds the PostgreSQL schema and migration only. It does not yet expose timetable-version APIs, enforce lifecycle transitions or immutability, validate cross-resource conflicts, generate allocations, or publish a timetable. Those behaviors must be implemented in the scheduling workflow before these records are treated as an authoritative published schedule.
