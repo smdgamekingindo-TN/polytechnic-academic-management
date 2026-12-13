@@ -13,6 +13,14 @@ void main() {
     expect(find.text('Question papers'), findsOneWidget);
     expect(find.text('Marks'), findsOneWidget);
     expect(find.text('Attendance'), findsOneWidget);
+
+    // Reports is below the initial viewport in the scrollable home screen.
+    // Scroll it into view before asserting that it is rendered.
+    await tester.scrollUntilVisible(
+      find.text('Reports'),
+      300,
+      scrollable: find.byType(Scrollable),
+    );
     expect(find.text('Reports'), findsOneWidget);
   });
 }
