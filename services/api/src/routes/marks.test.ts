@@ -73,13 +73,15 @@ describe('marks assessment routes', () => {
   });
 
   it('rejects duplicate students and malformed mark entries at the request boundary', async () => {
+    service.saveMarks.mockResolvedValue({ kind: 'DUPLICATE_STUDENTS' });
     const duplicate = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
       entries: [{ studentId, marks: 10 }, { studentId, marks: 12 }],
     });
     const malformed = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
       entries: [{ studentId: 'not-a-uuid', marks: -1 }],
     });
-    expect(duplicate.status).toBe(200);
+    expect(duplicate.status).toBe(400);
+    expect(duplicate.body.error.code).toBe('DUPLICATE_MARK_STUDENTS');
     expect(service.saveMarks).toHaveBeenCalledTimes(1);
     expect(malformed.status).toBe(400);
   });
