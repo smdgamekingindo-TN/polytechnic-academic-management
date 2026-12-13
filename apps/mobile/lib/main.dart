@@ -5,6 +5,9 @@ import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
+import 'package:uuid/uuid.dart';
+
+import 'attendance_draft_store.dart';
 
 const apiBaseUrl = String.fromEnvironment(
   'PAMS_API_BASE_URL',
@@ -290,6 +293,9 @@ class AttendanceHome extends StatefulWidget {
 }
 
 class _AttendanceHomeState extends State<AttendanceHome> {
+  final _draftStore = AttendanceDraftStore();
+  final _uuid = const Uuid();
+  String? _draftNotice;
   List<Map<String, dynamic>> _assignments = [];
   List<Map<String, dynamic>> _students = [];
   List<Map<String, dynamic>> _sessions = [];
@@ -349,7 +355,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
           for (final student in roster) student['id'] as String: 'PRESENT'
         };
         _sessions = results[1];
+        _draftNotice = null;
       });
+      await _restoreDraft();
     } catch (e) {
       if (mounted) setState(() => _error = _message(e));
     } finally {
@@ -362,6 +370,62 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       if (item['id'] == _assignmentId) return item;
     }
     return null;
+  }
+
+  Future<void> _restoreDraft() async {
+    final assignment = _selected;
+    final userId = widget.user['id'] as String?;
+    if (assignment == null || userId == null) return;
+    try {
+      final drafts = await _draftStore.draftsForUser(userId);
+      final draft = drafts.where((item) =>
+          item['assignment_id'] == assignment['id'] &&
+          item['attendance_date'] == _date &&
+          item['status'] == 'pending').firstOrNull;
+      if (draft == null || !mounted) return;
+      final restored = <String, String>{};
+      for (final record in (draft['records'] as List).cast<Map<String, dynamic>>()) {
+        final studentId = record['studentId'];
+        final status = record['status'];
+        if (studentId is String && (status == 'PRESENT' || status == 'ABSENT')) {
+          restored[studentId] = status as String;
+        }
+      }
+      setState(() {
+        _marks = {
+          for (final student in _students)
+            student['id'] as String: restored[student['id']] ?? 'PRESENT'
+        };
+        _draftNotice = 'Restored a local draft for $_date.';
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not restore local draft: ${_message(e)}');
+    }
+  }
+
+  Future<void> _saveDraft() async {
+    final assignment = _selected;
+    final userId = widget.user['id'] as String?;
+    if (assignment == null || userId == null || _students.isEmpty) return;
+    setState(() { _saving = true; _error = null; _notice = null; });
+    try {
+      final records = _students.map((student) => {
+        'studentId': student['id'],
+        'status': _marks[student['id']] ?? 'PRESENT',
+      }).toList();
+      await _draftStore.saveDraft(
+        id: _uuid.v4(),
+        userId: userId,
+        assignmentId: assignment['id'] as String,
+        attendanceDate: _date,
+        records: records,
+      );
+      if (mounted) setState(() => _draftNotice = 'Draft saved on this device · not submitted to the college.');
+    } catch (e) {
+      if (mounted) setState(() => _error = 'Could not save local draft: ${_message(e)}');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Future<void> _save() async {
@@ -379,6 +443,20 @@ class _AttendanceHomeState extends State<AttendanceHome> {
           .toList();
       final id = await widget.api.createSession(
           widget.token, assignment['id'] as String, _date, records);
+      final userId = widget.user['id'] as String?;
+      if (userId != null) {
+        final drafts = await _draftStore.draftsForUser(userId);
+        for (final draft in drafts.where((item) =>
+            item['assignment_id'] == assignment['id'] &&
+            item['attendance_date'] == _date &&
+            item['status'] == 'pending')) {
+          await _draftStore.markSynced(
+            id: draft['id'] as String,
+            userId: userId,
+            serverSessionId: id,
+          );
+        }
+      }
       await _loadSelected();
       if (mounted) {
         setState(() => _notice = 'Attendance saved · ${id.substring(0, 8)}');
@@ -504,6 +582,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                                   setState(() => _date = picked
                                       .toIso8601String()
                                       .substring(0, 10));
+                                  await _restoreDraft();
                                 }
                               },
                             ),
@@ -545,16 +624,24 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                               );
                             }),
                             const SizedBox(height: 12),
-                            SizedBox(
-                                width: double.infinity,
-                                child: FilledButton.icon(
-                                  onPressed: _saving || _students.isEmpty
-                                      ? null
-                                      : _save,
-                                  icon: const Icon(Icons.save_outlined),
-                                  label: Text(
-                                      _saving ? 'Saving…' : 'Save attendance'),
-                                )),
+                            if (_draftNotice != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Text(_draftNotice!, style: const TextStyle(fontSize: 12, color: Colors.indigo)),
+                              ),
+                            Row(children: [
+                              Expanded(child: OutlinedButton.icon(
+                                onPressed: _saving || _students.isEmpty ? null : _saveDraft,
+                                icon: const Icon(Icons.save_as_outlined),
+                                label: const Text('Save draft'),
+                              )),
+                              const SizedBox(width: 10),
+                              Expanded(child: FilledButton.icon(
+                                onPressed: _saving || _students.isEmpty ? null : _save,
+                                icon: const Icon(Icons.cloud_upload_outlined),
+                                label: Text(_saving ? 'Saving…' : 'Submit attendance'),
+                              )),
+                            ]),
                           ],
                         ))),
                 const SizedBox(height: 18),
@@ -582,7 +669,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
               const SizedBox(height: 28),
               const _MessageCard(
                 text:
-                    'Attendance is sent directly to the server. Offline storage and background synchronization are not enabled in this build.',
+                    'Local drafts are stored on this device and can be restored when the class roster is loaded. Submitting attendance still requires an internet connection; automatic background sync is not enabled.',
               ),
             ],
           )),
