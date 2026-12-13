@@ -11,7 +11,8 @@ void main() {
     expect(find.text('Sign in'), findsOneWidget);
   });
 
-  testWidgets('sign-in validates empty credentials without making a request', (tester) async {
+  testWidgets('sign-in validates empty credentials without making a request',
+      (tester) async {
     await tester.pumpWidget(PamsApp());
     await tester.tap(find.text('Sign in'));
     await tester.pump();
