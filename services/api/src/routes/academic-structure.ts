@@ -83,12 +83,31 @@ router.post('/academic-years', requireRoles('ADMIN'), validateBody(createAcademi
 });
 
 router.patch('/academic-years/:academicYearId', requireRoles('ADMIN'), validateBody(updateAcademicYearSchema), async (request, response) => {
-  const academicYear = await updateAcademicYear({ ...request.body, collegeId: request.auth!.collegeId, academicYearId: request.params.academicYearId! });
-  if (!academicYear) {
+  const existing = await getAcademicYear(request.auth!.collegeId, request.params.academicYearId!);
+  if (!existing) {
     response.status(404).json({ error: { code: 'ACADEMIC_YEAR_NOT_FOUND', message: 'The academic year was not found.' } });
     return;
   }
-  response.status(200).json({ academicYear });
+  const startsOn = request.body.startsOn ?? existing.startsOn.toISOString().slice(0, 10);
+  const endsOn = request.body.endsOn ?? existing.endsOn.toISOString().slice(0, 10);
+  if (!dateRangeValid(startsOn, endsOn)) {
+    response.status(400).json({ error: { code: 'INVALID_DATE_RANGE', message: 'Academic year dates must be valid and end on or after the start date.' } });
+    return;
+  }
+  try {
+    const academicYear = await updateAcademicYear({ ...request.body, collegeId: request.auth!.collegeId, academicYearId: request.params.academicYearId! });
+    if (!academicYear) {
+      response.status(404).json({ error: { code: 'ACADEMIC_YEAR_NOT_FOUND', message: 'The academic year was not found.' } });
+      return;
+    }
+    response.status(200).json({ academicYear });
+  } catch (error) {
+    if (isPrismaCode(error, 'P2002')) {
+      response.status(409).json({ error: { code: 'ACADEMIC_YEAR_ALREADY_EXISTS', message: 'An academic year with that name already exists.' } });
+      return;
+    }
+    throw error;
+  }
 });
 
 router.delete('/academic-years/:academicYearId', requireRoles('ADMIN'), async (request, response) => {
