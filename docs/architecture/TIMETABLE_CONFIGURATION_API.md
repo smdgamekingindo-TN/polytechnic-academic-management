@@ -68,3 +68,20 @@ A section has a sequence of complete weekly timetable versions. Admins and HODs 
 - Admin/HOD: `DELETE /api/v1/timetables/:timetableId` — delete a draft only.
 
 All reads and writes are scoped to the authenticated college. HOD access is restricted to authorized branches. Teachers can read timetables only for sections where they have a teaching assignment. Drafts are the only editable/deletable state. These endpoints do not transition a timetable to GENERATED, PUBLISHED or ARCHIVED; generation, cross-resource conflict validation and publication gates must be implemented before a schedule can be published.
+
+
+## Draft timetable entry API and validation
+
+Admin/HOD users can add, update or remove entries in a DRAFT version:
+
+- `POST /api/v1/timetables/:timetableId/entries`
+- `PATCH /api/v1/timetables/:timetableId/entries/:entryId`
+- `DELETE /api/v1/timetables/:timetableId/entries/:entryId`
+
+An entry supplies an ISO weekday, configured period-slot ID, teaching-assignment ID, room ID and `THEORY` or `PRACTICAL` session type. The server derives the section from the timetable version; clients cannot choose a different section or college.
+
+Before saving, the API verifies that the timetable is still a draft; the assignment belongs to that section; the period slot is a lesson period (not a break) in the same college; the weekday is configured as working; the room is active, shared or assigned to the section branch, has sufficient capacity for the section's enrollment count, and matches the session type (classroom for theory, laboratory for practical). A configured preferred lab is enforced for practical entries.
+
+The API checks recurring section, teacher and room unavailability windows using interval overlap, plus section-slot, teacher and room overlaps within the draft and teacher/room overlaps against published timetable versions. Saves run in a serializable transaction. Conflicts return HTTP 409 with a specific error code. Only DRAFT versions can be edited; generated, published and archived versions remain read-only.
+
+This is manual draft entry validation. It does not yet generate a timetable, validate weekly period totals/consecutive practical blocks, or provide a publication transition. Those remain separate scheduling workflow requirements.
