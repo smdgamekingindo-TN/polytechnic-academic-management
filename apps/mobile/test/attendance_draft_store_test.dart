@@ -131,6 +131,9 @@ void main() {
       ),
       isFalse,
     );
-    expect((await store.draftsForUser('teacher-1')).single['status'], 'pending');
+    expect(
+      (await store.draftsForUser('teacher-1')).single['status'],
+      'pending',
+    );
   });
 }
