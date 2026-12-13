@@ -252,11 +252,28 @@ model Room {
   updatedAt   DateTime @updatedAt @map("updated_at")
   college     College  @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   branch      Branch?  @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  timetableRequirements TimetableRequirement[]
 
   @@unique([collegeId, code])
   @@index([collegeId, type, isActive])
   @@index([branchId])
   @@map("rooms")
+}
+
+model TimetableRequirement {
+  id                         String             @id @default(uuid()) @db.Uuid
+  teachingAssignmentId       String             @unique @db.Uuid @map("teaching_assignment_id")
+  theoryPeriodsPerWeek       Int                @default(0) @map("theory_periods_per_week")
+  practicalPeriodsPerWeek    Int                @default(0) @map("practical_periods_per_week")
+  practicalSessionLength     Int                @default(1) @map("practical_session_length")
+  requiredLabId              String?            @db.Uuid @map("required_lab_id")
+  createdAt                  DateTime           @default(now()) @map("created_at")
+  updatedAt                  DateTime           @updatedAt @map("updated_at")
+  teachingAssignment         TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Cascade)
+  requiredLab                Room?              @relation(fields: [requiredLabId], references: [id], onDelete: Restrict)
+
+  @@index([requiredLabId])
+  @@map("timetable_requirements")
 }
 
 model ScheduleDay {
