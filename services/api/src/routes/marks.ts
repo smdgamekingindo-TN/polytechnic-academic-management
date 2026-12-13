@@ -1,0 +1,70 @@
+import { Router } from 'express';
+import { z } from 'zod';
+import { authenticate, requireRoles } from '../middleware/authentication.js';
+import { validateBody } from '../middleware/validation.js';
+import * as service from '../marks/service.js';
+
+const router = Router();
+const scope = (request: import('express').Request) => ({
+  collegeId: request.auth!.collegeId, role: request.auth!.role, branchIds: request.auth!.branchIds,
+  teacherId: request.auth!.teacherId, userId: request.auth!.id,
+});
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(value => {
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}, 'Expected a valid date in YYYY-MM-DD format.');
+const createSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  category: z.string().trim().min(1).max(80),
+  maxMarks: z.number().positive().max(999999.99),
+  assessmentDate: dateSchema.optional(),
+});
+const marksSchema = z.object({
+  entries: z.array(z.object({
+    studentId: z.string().uuid(),
+    marks: z.number().min(0).max(999999.99),
+    reason: z.string().trim().min(3).max(500).optional(),
+  })).min(1).max(500),
+});
+
+router.use(authenticate);
+router.get('/teaching-assignments/:assignmentId/assessments', async (request, response) => {
+  const assessments = await service.listAssessments({ ...scope(request), teachingAssignmentId: request.params.assignmentId! });
+  response.status(200).json({ assessments });
+});
+router.get('/assessments/:assessmentId', async (request, response) => {
+  const assessment = await service.getAssessment({ ...scope(request), assessmentId: request.params.assessmentId! });
+  if (!assessment) { response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } }); return; }
+  response.status(200).json({ assessment });
+});
+router.post('/teaching-assignments/:assignmentId/assessments', validateBody(createSchema), async (request, response) => {
+  const assessment = await service.createAssessment({
+    ...scope(request), teachingAssignmentId: request.params.assignmentId!, ...request.body,
+  });
+  if (!assessment) { response.status(404).json({ error: { code: 'TEACHING_ASSIGNMENT_NOT_FOUND', message: 'The teaching assignment was not found in your accessible scope.' } }); return; }
+  response.status(201).json({ assessment });
+});
+router.put('/assessments/:assessmentId/marks', validateBody(marksSchema), async (request, response) => {
+  const result = await service.saveMarks({ ...scope(request), assessmentId: request.params.assessmentId!, entries: request.body.entries });
+  if (result.kind === 'NOT_FOUND') { response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } }); return; }
+  const errors: Record<string, { status: number; code: string; message: string }> = {
+    LOCKED: { status: 409, code: 'ASSESSMENT_FINALIZED', message: 'Finalized assessments cannot be edited.' },
+    DUPLICATE_STUDENTS: { status: 400, code: 'DUPLICATE_MARK_STUDENTS', message: 'A student can appear only once in a marks submission.' },
+    INVALID_MARKS: { status: 400, code: 'MARKS_OUT_OF_RANGE', message: 'Marks must be between zero and the assessment maximum.' },
+    INVALID_REASON: { status: 400, code: 'INVALID_CORRECTION_REASON', message: 'A correction reason must contain at least three characters.' },
+    STUDENT_OUTSIDE_SECTION: { status: 400, code: 'STUDENT_OUTSIDE_SECTION', message: 'Every student must be enrolled in the assigned section.' },
+  };
+  if (result.kind !== 'OK') { const error = errors[result.kind]!; response.status(error.status).json({ error: { code: error.code, message: error.message } }); return; }
+  response.status(200).json({ saved: request.body.entries.length });
+});
+router.post('/assessments/:assessmentId/finalize', requireRoles('ADMIN', 'HOD'), async (request, response) => {
+  const result = await service.finalizeAssessment({
+    collegeId: request.auth!.collegeId, role: request.auth!.role, branchIds: request.auth!.branchIds,
+    assessmentId: request.params.assessmentId!, userId: request.auth!.id,
+  });
+  if (result.kind === 'NOT_FOUND') { response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } }); return; }
+  if (result.kind === 'LOCKED') { response.status(409).json({ error: { code: 'ASSESSMENT_FINALIZED', message: 'This assessment has already been finalized.' } }); return; }
+  if (result.kind === 'INCOMPLETE') { response.status(409).json({ error: { code: 'MARKS_INCOMPLETE', message: 'Enter marks for every enrolled student before finalizing.' } }); return; }
+  response.status(200).json({ assessment: result.assessment });
+});
+export { router as marksRouter };
