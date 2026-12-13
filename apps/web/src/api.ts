@@ -108,3 +108,52 @@ export async function getTimetable(accessToken: string, timetableId: string): Pr
   const result = await authenticatedRequest<{ timetable: TimetableDetail }>(`/timetables/${timetableId}`, accessToken);
   return result.timetable;
 }
+
+
+export type TeachingAssignment = {
+  id: string; teacherId: string; subjectId: string; sectionId: string;
+  teacher: { id: string; fullName: string };
+  subject: { id: string; code: string; name: string; type: string };
+  section: { id: string; name: string; yearOfStudy: number; branch: { id: string; code: string; name: string }; semester: { id: string; number: number; name: string | null } };
+};
+export type AttendanceStudent = { id: string; pin: string; fullName: string };
+export type AttendanceRecord = {
+  id: string; studentId: string; status: 'PRESENT' | 'ABSENT';
+  student: AttendanceStudent;
+  corrections: Array<{ id: string; previousStatus: 'PRESENT' | 'ABSENT'; newStatus: 'PRESENT' | 'ABSENT'; reason: string; createdAt: string; actor: { id: string; fullName: string } }>;
+};
+export type AttendanceSession = {
+  id: string; attendanceDate: string; createdAt: string;
+  teachingAssignment: TeachingAssignment;
+  records?: AttendanceRecord[];
+  _count?: { records: number };
+};
+export async function listTeachingAssignments(accessToken: string, sectionId: string): Promise<TeachingAssignment[]> {
+  const result = await authenticatedRequest<{ assignments: TeachingAssignment[] }>(`/teaching-assignments?sectionId=${encodeURIComponent(sectionId)}`, accessToken);
+  return result.assignments;
+}
+export async function listSectionStudents(accessToken: string, sectionId: string): Promise<AttendanceStudent[]> {
+  const result = await authenticatedRequest<{ students: Array<AttendanceStudent & { enrollments: Array<{ sectionId: string }> }> }>(`/students?sectionId=${encodeURIComponent(sectionId)}`, accessToken);
+  return result.students.filter(student => student.enrollments.some(enrollment => enrollment.sectionId === sectionId)).map(({ id, pin, fullName }) => ({ id, pin, fullName }));
+}
+export async function listAttendanceSessions(accessToken: string, sectionId: string): Promise<AttendanceSession[]> {
+  const result = await authenticatedRequest<{ sessions: AttendanceSession[] }>(`/attendance-sessions?sectionId=${encodeURIComponent(sectionId)}`, accessToken);
+  return result.sessions;
+}
+export async function getAttendanceSession(accessToken: string, sessionId: string): Promise<AttendanceSession> {
+  const result = await authenticatedRequest<{ session: AttendanceSession }>(`/attendance-sessions/${sessionId}`, accessToken);
+  return result.session;
+}
+export async function createAttendanceSession(accessToken: string, payload: { teachingAssignmentId: string; attendanceDate: string; records: Array<{ studentId: string; status: 'PRESENT' | 'ABSENT' }> }): Promise<{ sessionId: string }> {
+  const response = await fetch(`${API_BASE}/attendance-sessions`, {
+    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw await readError(response);
+  return await response.json() as { sessionId: string };
+}
+export async function correctAttendanceRecord(accessToken: string, recordId: string, status: 'PRESENT' | 'ABSENT', reason: string): Promise<void> {
+  const response = await fetch(`${API_BASE}/attendance-records/${recordId}`, {
+    method: 'PATCH', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reason }),
+  });
+  if (!response.ok) throw await readError(response);
+}
