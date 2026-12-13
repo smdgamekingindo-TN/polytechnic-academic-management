@@ -13,6 +13,7 @@ const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
 const createSchema = z.object({
   teachingAssignmentId: z.string().uuid(),
   attendanceDate: dateSchema,
+  clientRequestId: z.string().uuid().optional(),
   records: z.array(z.object({ studentId: z.string().uuid(), status: statusSchema })).min(1).max(500),
 });
 const correctionSchema = z.object({
@@ -63,7 +64,11 @@ router.post('/attendance-sessions', validateBody(createSchema), async (request, 
       response.status(400).json({ error: { code: 'STUDENT_OUTSIDE_SECTION', message: 'Every attendance student must be enrolled in the assigned section.' } });
       return;
     }
-    response.status(201).json({ sessionId: result.sessionId });
+    if (result.kind === 'IDEMPOTENCY_CONFLICT') {
+      response.status(409).json({ error: { code: 'ATTENDANCE_IDEMPOTENCY_CONFLICT', message: 'This request key was already used for a different attendance register.' } });
+      return;
+    }
+    response.status(result.kind === 'REPLAYED' ? 200 : 201).json({ sessionId: result.sessionId, replayed: result.kind === 'REPLAYED' });
   } catch (error) {
     if (isPrismaCode(error, 'P2002')) {
       response.status(409).json({ error: { code: 'DUPLICATE_ATTENDANCE_RECORD', message: 'An attendance record already exists for a student in this session.' } });
