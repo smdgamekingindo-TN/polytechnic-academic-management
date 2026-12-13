@@ -378,10 +378,15 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     if (assignment == null || userId == null) return;
     try {
       final drafts = await _draftStore.draftsForUser(userId);
-      final draft = drafts.where((item) =>
-          item['assignment_id'] == assignment['id'] &&
-          item['attendance_date'] == _date &&
-          item['status'] == 'pending').firstOrNull;
+      Map<String, dynamic>? draft;
+      for (final item in drafts) {
+        if (item['assignment_id'] == assignment['id'] &&
+            item['attendance_date'] == _date &&
+            item['status'] == 'pending') {
+          draft = item;
+          break;
+        }
+      }
       if (draft == null || !mounted) return;
       final restored = <String, String>{};
       for (final record in (draft['records'] as List).cast<Map<String, dynamic>>()) {
