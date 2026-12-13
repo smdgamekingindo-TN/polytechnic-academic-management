@@ -1,5 +1,6 @@
 import express, { type Express } from 'express';
 import helmet from 'helmet';
+import { errorHandler } from './middleware/error-handler.js';
 
 export function createApp(): Express {
   const app = express();
@@ -25,6 +26,8 @@ export function createApp(): Express {
       },
     });
   });
+
+  app.use(errorHandler);
 
   return app;
 }
