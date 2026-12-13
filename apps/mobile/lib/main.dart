@@ -389,10 +389,12 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       }
       if (draft == null || !mounted) return;
       final restored = <String, String>{};
-      for (final record in (draft['records'] as List).cast<Map<String, dynamic>>()) {
+      for (final record
+          in (draft['records'] as List).cast<Map<String, dynamic>>()) {
         final studentId = record['studentId'];
         final status = record['status'];
-        if (studentId is String && (status == 'PRESENT' || status == 'ABSENT')) {
+        if (studentId is String &&
+            (status == 'PRESENT' || status == 'ABSENT')) {
           restored[studentId] = status as String;
         }
       }
@@ -404,7 +406,10 @@ class _AttendanceHomeState extends State<AttendanceHome> {
         _draftNotice = 'Restored a local draft for $_date.';
       });
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not restore local draft: ${_message(e)}');
+      if (mounted) {
+        setState(() =>
+            _error = 'Could not restore local draft: ${_message(e)}');
+      }
     }
   }
 
@@ -412,12 +417,18 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     final assignment = _selected;
     final userId = widget.user['id'] as String?;
     if (assignment == null || userId == null || _students.isEmpty) return;
-    setState(() { _saving = true; _error = null; _notice = null; });
+    setState(() {
+      _saving = true;
+      _error = null;
+      _notice = null;
+    });
     try {
-      final records = _students.map((student) => {
-        'studentId': student['id'],
-        'status': _marks[student['id']] ?? 'PRESENT',
-      }).toList();
+      final records = _students
+          .map((student) => {
+                'studentId': student['id'],
+                'status': _marks[student['id']] ?? 'PRESENT',
+              })
+          .toList();
       await _draftStore.saveDraft(
         id: _uuid.v4(),
         userId: userId,
@@ -425,9 +436,15 @@ class _AttendanceHomeState extends State<AttendanceHome> {
         attendanceDate: _date,
         records: records,
       );
-      if (mounted) setState(() => _draftNotice = 'Draft saved on this device · not submitted to the college.');
+      if (mounted) {
+        setState(() => _draftNotice =
+            'Draft saved on this device · not submitted to the college.');
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = 'Could not save local draft: ${_message(e)}');
+      if (mounted) {
+        setState(() =>
+            _error = 'Could not save local draft: ${_message(e)}');
+      }
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -632,19 +649,30 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                             if (_draftNotice != null)
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
-                                child: Text(_draftNotice!, style: const TextStyle(fontSize: 12, color: Colors.indigo)),
+                                child: Text(
+                                  _draftNotice!,
+                                  style: const TextStyle(
+                                      fontSize: 12, color: Colors.indigo),
+                                ),
                               ),
                             Row(children: [
-                              Expanded(child: OutlinedButton.icon(
-                                onPressed: _saving || _students.isEmpty ? null : _saveDraft,
+                              Expanded(
+                                  child: OutlinedButton.icon(
+                                onPressed: _saving || _students.isEmpty
+                                    ? null
+                                    : _saveDraft,
                                 icon: const Icon(Icons.save_as_outlined),
                                 label: const Text('Save draft'),
                               )),
                               const SizedBox(width: 10),
-                              Expanded(child: FilledButton.icon(
-                                onPressed: _saving || _students.isEmpty ? null : _save,
+                              Expanded(
+                                  child: FilledButton.icon(
+                                onPressed: _saving || _students.isEmpty
+                                    ? null
+                                    : _save,
                                 icon: const Icon(Icons.cloud_upload_outlined),
-                                label: Text(_saving ? 'Saving…' : 'Submit attendance'),
+                                label: Text(
+                                    _saving ? 'Saving…' : 'Submit attendance'),
                               )),
                             ]),
                           ],
