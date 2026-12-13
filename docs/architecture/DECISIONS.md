@@ -26,3 +26,10 @@ Record each decision with date, status, context, decision, alternatives and cons
 - **Context:** Source brief lists Admin, HOD and Teachers and says student login is not required.
 - **Decision:** Do not build student accounts in the first release unless the college changes the requirement.
 - **Consequences:** Student-facing functions remain out of scope initially.
+
+## ADR-005: College-managed email/password authentication
+- **Status:** Accepted for the initial authentication foundation
+- **Context:** PAMS requires Admin, HOD and Teacher identities with server-enforced college and department scope. Public self-registration is not appropriate for institutional accounts.
+- **Decision:** Use Argon2id password hashes, 15-minute HS256 JWT access tokens, opaque rotating refresh tokens stored as SHA-256 hashes, login rate limiting and active-account lookup on authenticated requests. The first Admin is created through a one-time trusted CLI bootstrap; Admins provision HOD and Teacher accounts. HOD branch access is explicit, and Teacher accounts link to teacher profiles.
+- **Alternatives:** Google-only sign-in, public self-registration, long-lived bearer tokens.
+- **Consequences:** Requires secure secret management and protected client token storage. Password reset, MFA, email verification, audit events and a production-grade web cookie/BFF flow remain follow-up security work. Teacher operations must verify current teaching assignments, not rely only on role.

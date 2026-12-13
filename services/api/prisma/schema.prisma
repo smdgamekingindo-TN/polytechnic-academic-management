@@ -22,6 +22,7 @@ model College {
   academicYears AcademicYear[]
   students      Student[]
   teachers  Teacher[]
+  users     User[]
 
   @@map("colleges")
 }
@@ -36,6 +37,7 @@ model Branch {
   college   College    @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   sections  Section[]
   subjects  Subject[]
+  userAccess UserBranchAccess[]
 
   @@unique([collegeId, code])
   @@index([collegeId, name])
@@ -130,6 +132,7 @@ model Teacher {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   assignments TeachingAssignment[]
+  user        User?
   college     College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
   @@unique([collegeId, teacherCode])
@@ -166,4 +169,58 @@ model TeachingAssignment {
   @@unique([teacherId, subjectId, sectionId])
   @@index([sectionId, subjectId])
   @@map("teaching_assignments")
+}
+
+
+enum UserRole {
+  ADMIN
+  HOD
+  TEACHER
+}
+
+model User {
+  id           String             @id @default(uuid()) @db.Uuid
+  collegeId    String             @db.Uuid @map("college_id")
+  teacherId    String?            @unique @db.Uuid @map("teacher_id")
+  email        String             @unique
+  fullName     String             @map("full_name")
+  passwordHash String             @map("password_hash")
+  role         UserRole
+  isActive     Boolean            @default(true) @map("is_active")
+  createdAt    DateTime           @default(now()) @map("created_at")
+  updatedAt    DateTime           @updatedAt @map("updated_at")
+  college      College            @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+  teacher      Teacher?           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  branchAccess UserBranchAccess[]
+  sessions     RefreshSession[]
+
+  @@index([collegeId, role])
+  @@map("users")
+}
+
+model UserBranchAccess {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid @map("user_id")
+  branchId  String   @db.Uuid @map("branch_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, branchId])
+  @@index([branchId])
+  @@map("user_branch_access")
+}
+
+model RefreshSession {
+  id                  String    @id @default(uuid()) @db.Uuid
+  userId              String    @db.Uuid @map("user_id")
+  tokenHash           String    @unique @map("token_hash")
+  expiresAt           DateTime  @map("expires_at")
+  revokedAt           DateTime? @map("revoked_at")
+  replacedByTokenHash String?   @map("replaced_by_token_hash")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  user                User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiresAt])
+  @@map("refresh_sessions")
 }
