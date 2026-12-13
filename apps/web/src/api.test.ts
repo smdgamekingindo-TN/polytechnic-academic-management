@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { signIn, signOut, listBranches, listSections, listTimetables, getTimetable, listTeachingAssignments, listSectionStudents, listAttendanceSessions, createAttendanceSession, correctAttendanceRecord } from './api';
+import { signIn, signOut, listBranches, listSections, listTimetables, getTimetable, createTimetableDraft, generateTimetable, transitionTimetable, createBranch, listTeachingAssignments, listSectionStudents, listAttendanceSessions, createAttendanceSession, correctAttendanceRecord } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -108,5 +108,19 @@ describe('authenticated attendance client', () => {
     expect(fetchMock.mock.calls[1]).toEqual(['/api/v1/attendance-records/record-1', {
       method: 'PATCH', headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ABSENT', reason: 'Verified by teacher' }),
     }]);
+  });
+
+  it('supports timetable draft, generation, lifecycle transitions, and branch creation', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ timetable: { id: 'tt-1', version: 2, status: 'DRAFT' } }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ entryCount: 18, searchNodes: 42 }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ timetable: { id: 'tt-1', version: 2, status: 'PUBLISHED' } }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ branch: { id: 'b-1', code: 'CM', name: 'Computer' } }), { status: 201 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(createTimetableDraft('token', 'sec-1')).resolves.toMatchObject({ id: 'tt-1', status: 'DRAFT' });
+    await expect(generateTimetable('token', 'tt-1')).resolves.toEqual({ entryCount: 18, searchNodes: 42 });
+    await expect(transitionTimetable('token', 'tt-1', 'PUBLISH')).resolves.toMatchObject({ status: 'PUBLISHED' });
+    await expect(createBranch('token', { code: 'CM', name: 'Computer' })).resolves.toMatchObject({ code: 'CM' });
   });
 });
