@@ -85,3 +85,21 @@ Before saving, the API verifies that the timetable is still a draft; the assignm
 The API checks recurring section, teacher and room unavailability windows using interval overlap, plus section-slot, teacher and room overlaps within the draft and teacher/room overlaps against published timetable versions. Saves run in a serializable transaction. Conflicts return HTTP 409 with a specific error code. Only DRAFT versions can be edited; generated, published and archived versions remain read-only.
 
 This is manual draft entry validation. It does not yet generate a timetable, validate weekly period totals/consecutive practical blocks, or provide a publication transition. Those remain separate scheduling workflow requirements.
+
+
+## Weekly timetable validation
+
+Authenticated users can inspect a timetable's weekly requirement validation:
+
+- `GET /api/v1/timetables/:timetableId/validation`
+
+The endpoint is read-only and uses the same college, branch and teacher visibility rules as timetable detail. It checks every teaching assignment in the section against its configured weekly requirement and reports:
+
+- Missing weekly requirement records.
+- Theory and practical scheduled-period totals that differ from configured weekly totals.
+- Practical weekly totals that cannot be divided into the configured session length.
+- Practical blocks that are not exactly the configured number of consecutive periods. Consecutive means adjacent configured period sequence numbers with matching end/start minute boundaries on the same weekday.
+
+The response contains `valid`, `issueCount` and structured `issues` with assignment and subject identifiers, expected/actual values where relevant, and day/period sequence details for practical block issues. A timetable is valid only when no issues are reported.
+
+This endpoint does not change timetable state, generate allocations, or publish a timetable. It is a validation report only; publication lifecycle and generation remain separate work.
