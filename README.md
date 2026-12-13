@@ -2,7 +2,7 @@
 
 PAMS is a dual-client academic management system for a polytechnic college. It provides an Android application for teacher classroom workflows and a web workspace for Admin/HOD management, backed by one shared API and central database.
 
-> **Status:** Phase 1 foundation in progress. The repository contains an initial Flutter shell, a React web shell and an Express API foundation. Authentication, database persistence, synchronization and the six academic modules are not implemented yet.
+> **Status:** Platform foundations are in progress. The repository contains Flutter and React client shells plus an Express API with authentication, PostgreSQL/Prisma persistence, college and academic-structure management, student/teacher/subject management, and teaching assignments. Offline synchronization and the six complete academic modules are still in progress.
 
 ## Product scope
 
@@ -81,6 +81,8 @@ The API listens on port 4000 by default:
 - `GET /api/v1/teachers` and `GET /api/v1/teachers/:teacherId` (authenticated; Admin college-wide, HOD authorized-branch, Teacher self-profile scope)
 - `GET /api/v1/subjects` and `GET /api/v1/subjects/:subjectId` (authenticated; Admin college-wide, HOD authorized-branch, Teacher assigned-subject scope; optional branch, type and search filters)
 - `POST /api/v1/subjects`, `PATCH /api/v1/subjects/:subjectId` and `DELETE /api/v1/subjects/:subjectId` (Admin-only; subject codes are unique per branch; deletion returns `409` when teaching assignments depend on the subject)
+- `GET /api/v1/teaching-assignments` and `GET /api/v1/teaching-assignments/:assignmentId` (authenticated; Admin college-wide, HOD authorized-branch, Teacher own assignments; optional branch, section, teacher and subject filters)
+- `POST /api/v1/teaching-assignments` and `DELETE /api/v1/teaching-assignments/:assignmentId` (Admin-only; teacher must belong to the college and subject/section must belong to the same branch; duplicate assignments return `409`)
 - `POST /api/v1/teachers`, `PATCH /api/v1/teachers/:teacherId` and `DELETE /api/v1/teachers/:teacherId` (Admin-only; deletion returns `409` when accounts or assignments depend on the profile)
 - `POST /api/v1/students` and `PATCH /api/v1/students/:studentId` (Admin/HOD; HOD writes are restricted to assigned branches; creation atomically creates the first enrollment)
 - `POST /api/v1/branches/:branchId/sections`, `PATCH /api/v1/sections/:sectionId` and `DELETE /api/v1/sections/:sectionId` (Admin-only)
