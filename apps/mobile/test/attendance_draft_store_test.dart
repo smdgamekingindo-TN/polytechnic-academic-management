@@ -237,6 +237,89 @@ void main() {
     ]);
   });
 
+  test('queues a submission with a stable idempotency key', () async {
+    final records = [
+      {'studentId': 'student-1', 'status': 'PRESENT'},
+      {'studentId': 'student-2', 'status': 'ABSENT'},
+    ];
+    final firstId = await store.enqueueDraftForSubmission(
+      id: 'draft-queue-1',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: records,
+    );
+    final retryId = await store.enqueueDraftForSubmission(
+      id: 'new-draft-id',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: records,
+    );
+
+    expect(retryId, firstId);
+    final queued = await store.queuedOutboxForUser('teacher-1');
+    expect(queued, hasLength(1));
+    expect(queued.single['idempotency_key'], firstId);
+    expect(queued.single['records'], records);
+    expect(await store.pendingOutboxCount('teacher-1'), 1);
+  });
+
+  test('isolates queued submissions by teacher', () async {
+    await store.enqueueDraftForSubmission(
+      id: 'draft-queue-1',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: const [{'studentId': 'student-1', 'status': 'PRESENT'}],
+    );
+
+    expect(await store.queuedOutboxForUser('teacher-2'), isEmpty);
+    expect(await store.pendingOutboxCount('teacher-2'), 0);
+  });
+
+  test('increments retry count and blocks permanent failures', () async {
+    await store.enqueueDraftForSubmission(
+      id: 'draft-queue-1',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: const [{'studentId': 'student-1', 'status': 'PRESENT'}],
+    );
+    await store.startOutboxAttempt(draftId: 'draft-queue-1', userId: 'teacher-1');
+    await store.recordOutboxFailure(
+      draftId: 'draft-queue-1',
+      userId: 'teacher-1',
+      error: 'The assignment is no longer available.',
+      blocked: true,
+    );
+
+    expect(await store.queuedOutboxForUser('teacher-1'), isEmpty);
+    expect(await store.pendingOutboxCount('teacher-1'), 0);
+    expect(await store.blockedOutboxCount('teacher-1'), 1);
+  });
+
+  test('marks the outbox item synced only after server acknowledgement', () async {
+    await store.enqueueDraftForSubmission(
+      id: 'draft-queue-1',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: const [{'studentId': 'student-1', 'status': 'PRESENT'}],
+    );
+    expect(
+      await store.markSynced(
+        id: 'draft-queue-1',
+        userId: 'teacher-1',
+        serverSessionId: 'server-session-1',
+      ),
+      isTrue,
+    );
+    expect(await store.queuedOutboxForUser('teacher-1'), isEmpty);
+    expect(await store.pendingOutboxCount('teacher-1'), 0);
+    expect((await store.draftsForUser('teacher-1')).single['status'], 'synced');
+  });
+
   test('does not mark another teacher draft as synced', () async {
     await store.saveDraft(
       id: 'draft-1',
