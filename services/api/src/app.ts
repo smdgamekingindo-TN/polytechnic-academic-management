@@ -5,6 +5,7 @@ import { authRouter } from './routes/auth.js';
 import { collegeRouter } from './routes/college.js';
 import { academicStructureRouter } from './routes/academic-structure.js';
 import { studentRouter } from './routes/students.js';
+import { teacherRouter } from './routes/teachers.js';
 
 export type DatabaseHealthCheck = () => Promise<void>;
 
@@ -39,6 +40,7 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   app.use('/api/v1', collegeRouter);
   app.use('/api/v1', academicStructureRouter);
   app.use('/api/v1', studentRouter);
+  app.use('/api/v1', teacherRouter);
 
   app.use((_request, response) => {
     response.status(404).json({
