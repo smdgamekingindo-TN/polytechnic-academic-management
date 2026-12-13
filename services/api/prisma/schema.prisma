@@ -34,6 +34,11 @@ enum TimetableSessionType {
   PRACTICAL
 }
 
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+}
+
 model College {
   id        String     @id @default(uuid()) @db.Uuid
   name      String
@@ -131,6 +136,7 @@ model Student {
   updatedAt DateTime     @updatedAt @map("updated_at")
   enrollments Enrollment[]
   college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+  attendanceRecords AttendanceRecord[]
 
   @@unique([collegeId, pin])
   @@index([collegeId, fullName])
@@ -196,6 +202,7 @@ model TeachingAssignment {
   section   Section  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   timetableRequirement TimetableRequirement?
   timetableEntries TimetableEntry[]
+  attendanceSessions AttendanceSession[]
 
   @@unique([teacherId, subjectId, sectionId])
   @@index([sectionId, subjectId])
@@ -226,6 +233,8 @@ model User {
   timetablesCreated TimetableVersion[] @relation("TimetableCreatedBy")
   timetablesPublished TimetableVersion[] @relation("TimetablePublishedBy")
   timetableLifecycleEvents TimetableLifecycleEvent[]
+  attendanceSessionsCreated AttendanceSession[] @relation("AttendanceSessionCreatedBy")
+  attendanceCorrections AttendanceCorrection[]
 
   @@index([collegeId, role])
   @@map("users")
@@ -407,4 +416,51 @@ model TimetableLifecycleEvent {
   @@index([timetableVersionId, createdAt])
   @@index([actorId, createdAt])
   @@map("timetable_lifecycle_events")
+}
+
+model AttendanceSession {
+  id                   String   @id @default(uuid()) @db.Uuid
+  teachingAssignmentId String   @db.Uuid @map("teaching_assignment_id")
+  attendanceDate       DateTime @db.Date @map("attendance_date")
+  createdById          String   @db.Uuid @map("created_by_id")
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+  teachingAssignment   TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Restrict)
+  createdBy            User @relation("AttendanceSessionCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  records              AttendanceRecord[]
+
+  @@index([teachingAssignmentId, attendanceDate])
+  @@map("attendance_sessions")
+}
+
+model AttendanceRecord {
+  id                  String @id @default(uuid()) @db.Uuid
+  attendanceSessionId String @db.Uuid @map("attendance_session_id")
+  studentId           String @db.Uuid @map("student_id")
+  status              AttendanceStatus
+  createdAt            DateTime @default(now()) @map("created_at")
+  updatedAt            DateTime @updatedAt @map("updated_at")
+  attendanceSession   AttendanceSession @relation(fields: [attendanceSessionId], references: [id], onDelete: Restrict)
+  student             Student @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  corrections         AttendanceCorrection[]
+
+  @@unique([attendanceSessionId, studentId])
+  @@index([studentId, attendanceSessionId])
+  @@map("attendance_records")
+}
+
+model AttendanceCorrection {
+  id                 String @id @default(uuid()) @db.Uuid
+  attendanceRecordId String @db.Uuid @map("attendance_record_id")
+  actorId            String @db.Uuid @map("actor_id")
+  previousStatus     AttendanceStatus @map("previous_status")
+  newStatus          AttendanceStatus @map("new_status")
+  reason             String @db.VarChar(500)
+  createdAt          DateTime @default(now()) @map("created_at")
+  attendanceRecord  AttendanceRecord @relation(fields: [attendanceRecordId], references: [id], onDelete: Restrict)
+  actor              User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([attendanceRecordId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("attendance_corrections")
 }
