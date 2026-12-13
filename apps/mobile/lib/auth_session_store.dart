@@ -69,7 +69,9 @@ class AuthSessionStore {
 
     try {
       final decoded = jsonDecode(encoded);
-      if (decoded is! Map) throw const FormatException('Invalid stored session.');
+      if (decoded is! Map) {
+        throw const FormatException('Invalid stored session.');
+      }
       final session = Map<String, dynamic>.from(decoded);
       if (session['accessToken'] is! String ||
           session['refreshToken'] is! String ||
