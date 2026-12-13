@@ -9,8 +9,10 @@ const roomCreate=z.object({branchId:z.string().uuid().nullable().optional(),code
 const roomUpdate=roomCreate.partial().refine(v=>Object.keys(v).length>0,'At least one field is required.');
 const dayCreate=z.object({dayOfWeek:z.number().int().min(1).max(7),isWorking:z.boolean().default(true)});
 const dayUpdate=dayCreate.partial().refine(v=>Object.keys(v).length>0,'At least one field is required.');
-const slotCreate=z.object({sequence:z.number().int().positive(),label:z.string().trim().min(1).max(80),startsAtMinute:z.number().int().min(0).max(1439),endsAtMinute:z.number().int().min(1).max(1440),type:z.enum(['PERIOD','BREAK']).default('PERIOD')}).refine(v=>v.endsAtMinute>v.startsAtMinute,'End time must be after start time.');
-const slotUpdate=slotCreate.partial().refine(v=>Object.keys(v).length>0,'At least one field is required.').refine(v=>v.startsAtMinute===undefined||v.endsAtMinute===undefined||v.endsAtMinute>v.startsAtMinute,'End time must be after start time.');
+const slotFields={sequence:z.number().int().positive(),label:z.string().trim().min(1).max(80),startsAtMinute:z.number().int().min(0).max(1439),endsAtMinute:z.number().int().min(1).max(1440),type:z.enum(['PERIOD','BREAK']).default('PERIOD')};
+const slotBase=z.object(slotFields);
+const slotCreate=slotBase.refine(v=>v.endsAtMinute>v.startsAtMinute,'End time must be after start time.');
+const slotUpdate=slotBase.partial().refine(v=>Object.keys(v).length>0,'At least one field is required.').refine(v=>v.startsAtMinute===undefined||v.endsAtMinute===undefined||v.endsAtMinute>v.startsAtMinute,'When both times are supplied, end time must be after start time.');
 const conflict=(e:unknown)=>typeof e==='object'&&e!==null&&'code'in e&&e.code==='P2002';
 const notFound=(res:any,resource:string)=>res.status(404).json({error:{code:resource+'_NOT_FOUND',message:'The requested resource was not found in this college.'}});
 router.use(authenticate);
