@@ -78,6 +78,8 @@ The API listens on port 4000 by default:
 - `POST /api/v1/academic-years/:academicYearId/semesters`, `PATCH /api/v1/semesters/:semesterId` and `DELETE /api/v1/semesters/:semesterId` (Admin-only)
 - `GET /api/v1/branches/:branchId/sections` (authenticated; branch-scoped)
 - `GET /api/v1/students` and `GET /api/v1/students/:studentId` (authenticated; college/branch/assigned-class scoped)
+- `GET /api/v1/teachers` and `GET /api/v1/teachers/:teacherId` (authenticated; Admin college-wide, HOD authorized-branch, Teacher self-profile scope)
+- `POST /api/v1/teachers`, `PATCH /api/v1/teachers/:teacherId` and `DELETE /api/v1/teachers/:teacherId` (Admin-only; deletion returns `409` when accounts or assignments depend on the profile)
 - `POST /api/v1/students` and `PATCH /api/v1/students/:studentId` (Admin/HOD; HOD writes are restricted to assigned branches; creation atomically creates the first enrollment)
 - `POST /api/v1/branches/:branchId/sections`, `PATCH /api/v1/sections/:sectionId` and `DELETE /api/v1/sections/:sectionId` (Admin-only)
 - Academic year, semester and section deletes return `409` when dependent records prevent deletion.
