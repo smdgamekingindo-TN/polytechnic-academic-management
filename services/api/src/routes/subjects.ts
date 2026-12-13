@@ -10,7 +10,7 @@ const isCode=(e:unknown,c:string)=>typeof e==='object'&&e!==null&&'code'in e&&e.
 router.use(authenticate);
 router.get('/subjects',async(req,res)=>{
  const branchId=typeof req.query.branchId==='string'?req.query.branchId:undefined;
- if(req.auth!.role!=='ADMIN'&&branchId&&!req.auth!.branchIds.includes(branchId)){res.status(403).json({error:{code:'FORBIDDEN',message:'You do not have access to this branch.'}});return;}
+ if(req.auth!.role==='HOD'&&branchId&&!req.auth!.branchIds.includes(branchId)){res.status(403).json({error:{code:'FORBIDDEN',message:'You do not have access to this branch.'}});return;}
  const parsed=subjectType.safeParse(req.query.type);
  if(req.query.type!==undefined&&!parsed.success){res.status(400).json({error:{code:'INVALID_SUBJECT_TYPE',message:'Subject type must be THEORY or PRACTICAL.'}});return;}
  const subjects=await listSubjects({collegeId:req.auth!.collegeId,role:req.auth!.role,branchIds:req.auth!.branchIds,teacherId:req.auth!.teacherId,...(branchId?{branchId}:{}),...(typeof req.query.search==='string'?{search:req.query.search.trim().slice(0,80)}:{}),...(req.query.type!==undefined&&parsed.success?{type:parsed.data}:{})});
