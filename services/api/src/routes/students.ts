@@ -30,6 +30,7 @@ router.get('/students', async (request, response) => {
     academicYearId: typeof request.query.academicYearId === 'string' ? request.query.academicYearId : undefined,
     sectionId: typeof request.query.sectionId === 'string' ? request.query.sectionId : undefined,
     search: typeof request.query.search === 'string' ? request.query.search.trim().slice(0, 80) : undefined,
+    teacherId: request.auth!.teacherId,
   });
   if (request.auth!.role !== 'ADMIN' && branchId && !request.auth!.branchIds.includes(branchId)) {
     response.status(403).json({ error: { code: 'FORBIDDEN', message: 'You do not have access to this branch.' } });
@@ -41,7 +42,7 @@ router.get('/students', async (request, response) => {
 router.get('/students/:studentId', async (request, response) => {
   const student = await getStudent({
     collegeId: request.auth!.collegeId, studentId: request.params.studentId!,
-    role: request.auth!.role, branchIds: request.auth!.branchIds,
+    role: request.auth!.role, branchIds: request.auth!.branchIds, teacherId: request.auth!.teacherId,
   });
   if (!student) {
     response.status(404).json({ error: { code: 'STUDENT_NOT_FOUND', message: 'The student was not found in your accessible scope.' } });
