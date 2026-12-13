@@ -299,6 +299,89 @@ void main() {
     expect(await store.blockedOutboxCount('teacher-1'), 1);
   });
 
+  test('lists blocked submissions with their stored error and payload', () async {
+    await store.enqueueDraftForSubmission(
+      id: 'draft-blocked-1',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: const [{'studentId': 'student-1', 'status': 'PRESENT'}],
+    );
+    await store.startOutboxAttempt(draftId: 'draft-blocked-1', userId: 'teacher-1');
+    await store.recordOutboxFailure(
+      draftId: 'draft-blocked-1',
+      userId: 'teacher-1',
+      error: 'Student is no longer enrolled.',
+      blocked: true,
+    );
+
+    final blocked = await store.blockedOutboxForUser('teacher-1');
+    expect(blocked, hasLength(1));
+    expect(blocked.single['last_error'], 'Student is no longer enrolled.');
+    expect(blocked.single['records'], const [
+      {'studentId': 'student-1', 'status': 'PRESENT'},
+    ]);
+  });
+
+  test('retries a blocked submission with the same idempotency key', () async {
+    await store.enqueueDraftForSubmission(
+      id: 'draft-blocked-1',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: const [{'studentId': 'student-1', 'status': 'PRESENT'}],
+    );
+    await store.startOutboxAttempt(draftId: 'draft-blocked-1', userId: 'teacher-1');
+    await store.recordOutboxFailure(
+      draftId: 'draft-blocked-1',
+      userId: 'teacher-1',
+      error: 'Temporary validation issue.',
+      blocked: true,
+    );
+
+    expect(await store.retryBlockedOutbox(draftId: 'draft-blocked-1', userId: 'teacher-2'), isFalse);
+    expect(await store.retryBlockedOutbox(draftId: 'draft-blocked-1', userId: 'teacher-1'), isTrue);
+    final queued = await store.queuedOutboxForUser('teacher-1');
+    expect(queued.single['idempotency_key'], 'draft-blocked-1');
+    expect(queued.single['attempt_count'], 1);
+  });
+
+  test('discarding a blocked submission keeps its draft and allows a new key', () async {
+    await store.enqueueDraftForSubmission(
+      id: 'draft-blocked-1',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: const [{'studentId': 'student-1', 'status': 'PRESENT'}],
+    );
+    await store.startOutboxAttempt(draftId: 'draft-blocked-1', userId: 'teacher-1');
+    await store.recordOutboxFailure(
+      draftId: 'draft-blocked-1',
+      userId: 'teacher-1',
+      error: 'Student is no longer enrolled.',
+      blocked: true,
+    );
+
+    expect(await store.discardBlockedOutbox(draftId: 'draft-blocked-1', userId: 'teacher-2'), isFalse);
+    expect(await store.discardBlockedOutbox(draftId: 'draft-blocked-1', userId: 'teacher-1'), isTrue);
+    expect((await store.draftsForUser('teacher-1')).single['status'], 'pending');
+
+    await store.enqueueDraftForSubmission(
+      id: 'unused-new-draft-id',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-13',
+      records: const [{'studentId': 'student-1', 'status': 'ABSENT'}],
+      idempotencyKey: 'fresh-request-key',
+    );
+    final queued = await store.queuedOutboxForUser('teacher-1');
+    expect(queued, hasLength(1));
+    expect(queued.single['idempotency_key'], 'fresh-request-key');
+    expect(queued.single['records'], const [
+      {'studentId': 'student-1', 'status': 'ABSENT'},
+    ]);
+  });
+
   test('marks the outbox item synced only after server acknowledgement', () async {
     await store.enqueueDraftForSubmission(
       id: 'draft-queue-1',
