@@ -296,6 +296,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
   final _draftStore = AttendanceDraftStore();
   final _uuid = const Uuid();
   String? _draftNotice;
+  String? _rosterNotice;
   List<Map<String, dynamic>> _assignments = [];
   List<Map<String, dynamic>> _students = [];
   List<Map<String, dynamic>> _sessions = [];
@@ -319,50 +320,125 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       _loading = true;
       _error = null;
     });
+    final userId = widget.user['id'] as String?;
+    if (userId == null) {
+      setState(() => _error = 'The signed-in teacher account is missing its user ID.');
+      return;
+    }
     try {
       final items = await widget.api.assignments(widget.token);
+      try {
+        await _draftStore.cacheAssignments(userId: userId, assignments: items);
+      } catch (_) {
+        _rosterNotice = 'Assignments loaded online, but the local cache could not be updated.';
+      }
       if (!mounted) return;
       setState(() {
         _assignments = items;
         _assignmentId = items.isEmpty ? null : items.first['id'] as String;
       });
-      if (_assignmentId != null) await _loadSelected();
-    } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
+    } catch (error) {
+      final cached = await _draftStore.cachedAssignments(userId);
+      if (cached == null) {
+        if (mounted) {
+          setState(() => _error =
+              'Could not load assignments: \${_message(error)}. No offline assignment cache is available yet.');
+        }
+        return;
+      }
+      if (!mounted) return;
+      final cachedAt = DateTime.parse(cached['cachedAt'] as String).toLocal();
+      setState(() {
+        _assignments = (cached['items'] as List).cast<Map<String, dynamic>>();
+        _assignmentId = _assignments.isEmpty ? null : _assignments.first['id'] as String;
+        _rosterNotice = 'Offline mode · assignments cached \${_formatCacheTime(cachedAt)}.';
+      });
     }
+    if (_assignmentId != null) await _loadSelected();
+    if (_assignments.isEmpty && mounted && _error == null) {
+      setState(() => _error = 'No teaching assignments are available for this account.');
+    }
+    if (mounted) setState(() => _loading = false);
   }
 
   Future<void> _loadSelected() async {
     final assignment = _selected;
     if (assignment == null) return;
+    final userId = widget.user['id'] as String?;
+    if (userId == null) return;
     setState(() {
       _loading = true;
       _error = null;
+      _draftNotice = null;
     });
+    final sectionId = assignment['sectionId'] as String;
+    List<Map<String, dynamic>> roster;
     try {
-      final sectionId = assignment['sectionId'] as String;
-      final results = await Future.wait([
-        widget.api.students(widget.token, sectionId),
-        widget.api.sessions(widget.token, sectionId),
-      ]);
-      if (!mounted) return;
-      final roster = results[0];
-      setState(() {
-        _students = roster;
-        _marks = {
-          for (final student in roster) student['id'] as String: 'PRESENT'
-        };
-        _sessions = results[1];
-        _draftNotice = null;
-      });
-      await _restoreDraft();
-    } catch (e) {
-      if (mounted) setState(() => _error = _message(e));
-    } finally {
-      if (mounted) setState(() => _loading = false);
+      roster = await widget.api.students(widget.token, sectionId);
+      try {
+        await _draftStore.cacheRoster(
+          userId: userId,
+          assignmentId: assignment['id'] as String,
+          sectionId: sectionId,
+          students: roster,
+        );
+        if (mounted) setState(() => _rosterNotice = null);
+      } catch (_) {
+        if (mounted) {
+          setState(() => _rosterNotice =
+              'Roster loaded online, but the local cache could not be updated.');
+        }
+      }
+    } catch (error) {
+      final cached = await _draftStore.cachedRoster(
+        userId: userId,
+        assignmentId: assignment['id'] as String,
+      );
+      if (cached == null || cached['sectionId'] != sectionId) {
+        if (mounted) {
+          setState(() => _error =
+              'Could not load this class roster: \${_message(error)}. Open this class online once to enable offline access.');
+        }
+        return;
+      }
+      roster = (cached['students'] as List).cast<Map<String, dynamic>>();
+      final cachedAt = DateTime.parse(cached['cachedAt'] as String).toLocal();
+      if (mounted) {
+        setState(() => _rosterNotice =
+            'Offline roster · last refreshed \${_formatCacheTime(cachedAt)}. Verify recent enrolment changes when online.');
+      }
     }
+
+    List<Map<String, dynamic>> sessions = [];
+    try {
+      sessions = await widget.api.sessions(widget.token, sectionId);
+    } catch (_) {
+      if (mounted) {
+        setState(() => _rosterNotice = [
+          _rosterNotice,
+          'Saved registers are unavailable offline.',
+        ].whereType<String>().join(' '));
+      }
+    }
+    if (!mounted) return;
+    setState(() {
+      _students = roster;
+      _marks = {
+        for (final student in roster) student['id'] as String: 'PRESENT'
+      };
+      _sessions = sessions;
+    });
+    await _restoreDraft();
+  }
+
+  static String _formatCacheTime(DateTime value) {
+    final local = value.toLocal();
+    final date = '\${local.year.toString().padLeft(4, '0')}-'
+        '\${local.month.toString().padLeft(2, '0')}-'
+        '\${local.day.toString().padLeft(2, '0')}';
+    final time = '\${local.hour.toString().padLeft(2, '0')}:'
+        '\${local.minute.toString().padLeft(2, '0')}';
+    return '$date $time';
   }
 
   Map<String, dynamic>? get _selected {
@@ -536,6 +612,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
               const SizedBox(height: 18),
               if (_error != null) _MessageCard(text: _error!, isError: true),
               if (_notice != null) _MessageCard(text: _notice!),
+              if (_rosterNotice != null) _MessageCard(text: _rosterNotice!),
               if (_loading && _assignments.isEmpty)
                 const Center(
                     child: Padding(
@@ -702,7 +779,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
               const SizedBox(height: 28),
               const _MessageCard(
                 text:
-                    'Local drafts are stored on this device and can be restored when the class roster is loaded. Submitting attendance still requires an internet connection; automatic background sync is not enabled.',
+                    'Previously authorized assignments and class rosters are cached on this device for offline viewing and draft recovery. Cached rosters may be outdated. Submitting attendance still requires an internet connection; automatic background sync is not enabled.',
               ),
             ],
           )),
