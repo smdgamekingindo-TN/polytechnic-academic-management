@@ -9,6 +9,16 @@ import 'package:uuid/uuid.dart';
 
 import 'attendance_draft_store.dart';
 
+class ApiException implements Exception {
+  const ApiException(this.statusCode, this.message);
+
+  final int statusCode;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 const apiBaseUrl = String.fromEnvironment(
   'PAMS_API_BASE_URL',
   defaultValue: 'http://10.0.2.2:4000/api/v1',
@@ -60,7 +70,7 @@ class PamsApi {
                 ?['message'] as String? ??
             message;
       } catch (_) {}
-      throw Exception(message);
+      throw ApiException(response.statusCode, message);
     }
     if (response.body.isEmpty) return <String, dynamic>{};
     return jsonDecode(response.body) as Map<String, dynamic>;
@@ -341,6 +351,15 @@ class _AttendanceHomeState extends State<AttendanceHome> {
         _assignmentId = items.isEmpty ? null : items.first['id'] as String;
       });
     } catch (error) {
+      if (error is ApiException && error.statusCode < 500) {
+        if (mounted) {
+          setState(() {
+            _error = _message(error);
+            _loading = false;
+          });
+        }
+        return;
+      }
       final cached = await _draftStore.cachedAssignments(userId);
       if (cached == null) {
         if (mounted) {
@@ -394,6 +413,15 @@ class _AttendanceHomeState extends State<AttendanceHome> {
         }
       }
     } catch (error) {
+      if (error is ApiException && error.statusCode < 500) {
+        if (mounted) {
+          setState(() {
+            _error = _message(error);
+            _loading = false;
+          });
+        }
+        return;
+      }
       final cached = await _draftStore.cachedRoster(
         userId: userId,
         assignmentId: assignment['id'] as String,
