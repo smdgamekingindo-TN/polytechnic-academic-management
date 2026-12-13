@@ -28,10 +28,22 @@ export async function transitionTimetable(scope: TimetableScope, timetableId: st
       if (validation.kind !== 'OK' || !validation.validation.valid) return { kind: 'VALIDATION_FAILED' as const, validation: validation.kind === 'OK' ? validation.validation : undefined };
     }
     if (action === 'PUBLISH') {
-      await tx.timetableVersion.updateMany({
+      const previousPublished = await tx.timetableVersion.findMany({
         where: { sectionId: timetable.sectionId, status: 'PUBLISHED', id: { not: timetable.id } },
-        data: { status: 'ARCHIVED' },
+        select: { id: true },
       });
+      if (previousPublished.length) {
+        await tx.timetableVersion.updateMany({
+          where: { id: { in: previousPublished.map(item => item.id) }, status: 'PUBLISHED' },
+          data: { status: 'ARCHIVED' },
+        });
+        await tx.timetableLifecycleEvent.createMany({
+          data: previousPublished.map(item => ({
+            timetableVersionId: item.id, actorId: scope.userId,
+            fromStatus: 'PUBLISHED' as const, toStatus: 'ARCHIVED' as const,
+          })),
+        });
+      }
     }
     const updated = await tx.timetableVersion.update({
       where: { id: timetable.id },
