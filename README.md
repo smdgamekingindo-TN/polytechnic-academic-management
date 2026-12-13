@@ -51,6 +51,7 @@ docs/                 Product, architecture, security and operating docs
 - [Biometric attendance](docs/security/BIOMETRIC_ATTENDANCE.md)
 - [Security and privacy](docs/security/SECURITY_PRIVACY.md)
 - [Roadmap](ROADMAP.md)
+- [Phased project to-do checklist](docs/PROJECT_TODO.md)
 - [Architecture decision records](docs/architecture/DECISIONS.md)
 
 ## Important boundaries
