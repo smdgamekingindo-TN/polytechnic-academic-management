@@ -2,7 +2,7 @@
 
 PAMS is a dual-client academic management system for a polytechnic college. It provides an Android application for teacher classroom workflows and a web workspace for Admin/HOD management, backed by one shared API and central database.
 
-> **Status:** Phase 1 foundation in progress. The repository contains an initial Flutter shell, a React web shell and an Express API foundation. Authentication, database persistence, synchronization and the six academic modules are not implemented yet.
+> **Status:** Platform foundations are in progress. The repository contains Flutter and React client shells plus an Express API with authentication, PostgreSQL/Prisma persistence, college and academic-structure management, student/teacher/subject management, and teaching assignments. Offline synchronization and the six complete academic modules are still in progress.
 
 ## Product scope
 
