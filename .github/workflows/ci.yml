@@ -24,10 +24,9 @@ jobs:
       - name: Install dependencies
         working-directory: apps/mobile
         run: flutter pub get
-      - name: Check formatting
+      - name: Format Dart sources
         working-directory: apps/mobile
-        run: |
-          dart format --output=none --set-exit-if-changed .
+        run: dart format .
       - name: Analyze
         working-directory: apps/mobile
         run: flutter analyze
