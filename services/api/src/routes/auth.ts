@@ -51,7 +51,25 @@ router.post('/logout', validateBody(refreshSchema), async (request, response) =>
   response.status(204).end();
 });
 
-router.post('/users', authenticate, requireRoles('ADMIN'), validateBody(provisionUserSchema), async (request, response) => {\n  try {\n    const user = await provisionUser({ ...request.body, collegeId: request.auth!.collegeId });\n    response.status(201).json({ user });\n  } catch (error) {\n    const code = error instanceof Error ? error.message : '';\n    if (code === 'HOD_BRANCH_SCOPE_REQUIRED' || code === 'TEACHER_PROFILE_REQUIRED' || code === 'INVALID_BRANCH_SCOPE' || code === 'INVALID_TEACHER_PROFILE') {\n      response.status(400).json({ error: { code, message: 'The supplied role scope or teacher profile is invalid.' } });\n      return;\n    }\n    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {\n      response.status(409).json({ error: { code: 'EMAIL_ALREADY_EXISTS', message: 'An account with this email already exists.' } });\n      return;\n    }\n    throw error;\n  }\n});\n\nrouter.get('/me', authenticate, (request, response) => {
+router.post('/users', authenticate, requireRoles('ADMIN'), validateBody(provisionUserSchema), async (request, response) => {
+  try {
+    const user = await provisionUser({ ...request.body, collegeId: request.auth!.collegeId });
+    response.status(201).json({ user });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'HOD_BRANCH_SCOPE_REQUIRED' || code === 'TEACHER_PROFILE_REQUIRED' || code === 'INVALID_BRANCH_SCOPE' || code === 'INVALID_TEACHER_PROFILE') {
+      response.status(400).json({ error: { code, message: 'The supplied role scope or teacher profile is invalid.' } });
+      return;
+    }
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      response.status(409).json({ error: { code: 'EMAIL_ALREADY_EXISTS', message: 'An account with this email already exists.' } });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.get('/me', authenticate, (request, response) => {
   response.status(200).json({ user: request.auth });
 });
 
