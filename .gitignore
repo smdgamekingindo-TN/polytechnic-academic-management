@@ -1,0 +1,28 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+.pub-cache/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+
+# Node / TypeScript
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+
+# IDE / OS
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Local databases and sensitive test data
+*.sqlite
+*.sqlite3
+*.db
+*.pem
+*.key

@@ -1,0 +1,26 @@
+name: Documentation checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  markdown:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check required documentation exists
+        run: |
+          test -s README.md
+          test -s CONTRIBUTING.md
+          test -s ROADMAP.md
+          test -s docs/product/PRD.md
+          test -s docs/architecture/ARCHITECTURE.md
+          test -s docs/architecture/OFFLINE_SYNC.md
+          test -s docs/security/BIOMETRIC_ATTENDANCE.md
+          test -s docs/security/SECURITY_PRIVACY.md
