@@ -55,3 +55,16 @@ A section's complete weekly timetable is represented by a `TimetableVersion`. Ea
 A version contains `TimetableEntry` rows. Each entry identifies an ISO weekday, one configured period slot, the teaching assignment, the room and whether the session is theory or practical. The unique constraint on version + weekday + period slot prevents two entries occupying the same section slot in one version. Entries are stored together for theory and practical sessions; there is no separate lab timetable.
 
 This change adds the PostgreSQL schema and migration only. It does not yet expose timetable-version APIs, enforce lifecycle transitions or immutability, validate cross-resource conflicts, generate allocations, or publish a timetable. Those behaviors must be implemented in the scheduling workflow before these records are treated as an authoritative published schedule.
+
+
+## Draft timetable version API
+
+A section has a sequence of complete weekly timetable versions. Admins and HODs can create a new empty draft; version numbers are assigned by the server in a serializable transaction. Clients cannot provide a section's college, version number, status, creator, or publication metadata.
+
+- `GET /api/v1/sections/:sectionId/timetables` — list versions, newest first.
+- Admin/HOD: `POST /api/v1/sections/:sectionId/timetables` — create an empty draft; optional body `{"name":"Semester 1 draft"}`.
+- `GET /api/v1/timetables/:timetableId` — retrieve version metadata and entries.
+- Admin/HOD: `PATCH /api/v1/timetables/:timetableId` — rename a draft with `{"name":"Updated name"}` or clear its name with `{"name":null}`.
+- Admin/HOD: `DELETE /api/v1/timetables/:timetableId` — delete a draft only.
+
+All reads and writes are scoped to the authenticated college. HOD access is restricted to authorized branches. Teachers can read timetables only for sections where they have a teaching assignment. Drafts are the only editable/deletable state. These endpoints do not transition a timetable to GENERATED, PUBLISHED or ARCHIVED; generation, cross-resource conflict validation and publication gates must be implemented before a schedule can be published.
