@@ -111,4 +111,11 @@ describe('manual attendance routes', () => {
     const response = await request(app()).get('/api/v1/attendance-sessions/00000000-0000-4000-8000-000000000050');
     expect(response.status).toBe(404);
   });
+
+  it('rejects malformed date query parameters when listing attendance sessions', async () => {
+    const response = await request(app()).get('/api/v1/attendance-sessions?date=not-a-date');
+    expect(response.status).toBe(400);
+    expect(response.body.error.code).toBe('VALIDATION_ERROR');
+    expect(service.listAttendanceSessions).not.toHaveBeenCalled();
+  });
 });
