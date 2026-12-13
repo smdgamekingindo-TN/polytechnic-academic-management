@@ -47,6 +47,7 @@ class AttendanceDraftStore {
             'CREATE INDEX attendance_drafts_user_status '
             'ON attendance_drafts(user_id, status)',
           );
+          await _createOfflineCacheTables(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
