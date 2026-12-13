@@ -52,7 +52,7 @@ export async function getTeacher(input: {
       collegeId: input.collegeId,
       ...(input.role === 'HOD' ? { assignments: { some: { section: { branchId: { in: input.branchIds } } } } } : {}),
     },
-    select: teacherSelect,
+    select: teacherSelect(input.role === 'HOD' ? input.branchIds : undefined),
   });
 }
 
@@ -74,7 +74,7 @@ export async function updateTeacher(input: {
     },
   });
   if (result.count !== 1) return null;
-  return prisma.teacher.findFirst({ where: { id: input.teacherId, collegeId: input.collegeId }, select: teacherSelect(input.role === 'HOD' ? input.branchIds : undefined) });
+  return prisma.teacher.findFirst({ where: { id: input.teacherId, collegeId: input.collegeId }, select: teacherSelect() });
 }
 
 export async function deleteTeacher(collegeId: string, teacherId: string) {
