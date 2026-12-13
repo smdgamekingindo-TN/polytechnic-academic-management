@@ -26,10 +26,10 @@ router.get('/students', async (request, response) => {
   const branchId = typeof request.query.branchId === 'string' ? request.query.branchId : undefined;
   const students = await listStudents({
     collegeId: request.auth!.collegeId, role: request.auth!.role, branchIds: request.auth!.branchIds,
-    branchId,
-    academicYearId: typeof request.query.academicYearId === 'string' ? request.query.academicYearId : undefined,
-    sectionId: typeof request.query.sectionId === 'string' ? request.query.sectionId : undefined,
-    search: typeof request.query.search === 'string' ? request.query.search.trim().slice(0, 80) : undefined,
+    ...(branchId ? { branchId } : {}),
+    ...(typeof request.query.academicYearId === 'string' ? { academicYearId: request.query.academicYearId } : {}),
+    ...(typeof request.query.sectionId === 'string' ? { sectionId: request.query.sectionId } : {}),
+    ...(typeof request.query.search === 'string' ? { search: request.query.search.trim().slice(0, 80) } : {}),
     teacherId: request.auth!.teacherId,
   });
   if (request.auth!.role !== 'ADMIN' && branchId && !request.auth!.branchIds.includes(branchId)) {
