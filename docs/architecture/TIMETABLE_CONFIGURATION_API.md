@@ -11,7 +11,7 @@ Admin manages rooms/laboratories, working weekdays and ordered period/break slot
 
 Weekdays use ISO numbering (Monday=1, Sunday=7). Period times are minute offsets from midnight; start is inclusive and end is exclusive. Breaks use type `BREAK` and must never be allocated as lessons. The database enforces valid weekday/time ranges and unique room codes/day/slot sequence per college. Duplicate values return 409. Room branch association is checked against the authenticated college.
 
-This API only configures timetable inputs. It does not implement teacher/room/section availability, subject period requirements, timetable generation, conflict resolution, versions, publication or exports. Do not treat configuration as a generated timetable.
+This API configures timetable inputs. It does not generate timetables, resolve conflicts, manage versions, publish schedules or export them. Do not treat configuration as a generated timetable.
 
 ## Weekly subject requirements
 
@@ -35,3 +35,14 @@ Example request:
 The assignment must belong to the authenticated college. HOD access is limited to assigned branches; teachers can read and maintain requirements only for their own teaching assignments. A selected laboratory must be active, belong to the same college, be a laboratory, and be either shared or assigned to the section branch. Period counts cannot be negative. No college-specific weekly counts are assumed by the API.
 
 This records inputs for timetable generation only. It does not allocate periods, detect timetable conflicts, or publish schedules.
+
+
+## Recurring resource unavailability
+
+Admin and HOD users can record recurring weekly unavailability windows for a teacher, room or section. Each record identifies exactly one resource, an ISO weekday (Monday=1 through Sunday=7), and a start/end minute offset from midnight. Start is inclusive and end is exclusive. The range must be within one day and end after start.
+
+- `GET /api/v1/timetable/unavailability?resourceType=TEACHER|ROOM|SECTION&resourceId=<uuid>`
+- Admin/HOD: `POST /api/v1/timetable/unavailability`
+- Admin/HOD: `DELETE /api/v1/timetable/unavailability/:id`
+
+The API scopes resources to the authenticated college; HODs are restricted to authorized branches. Teachers can read only their own teacher unavailability. These records describe recurring weekday restrictions, not dated leave or one-off exceptions. They are inputs only; they do not yet block timetable allocations because generation and conflict detection are not implemented.
