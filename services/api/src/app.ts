@@ -10,6 +10,7 @@ import { subjectRouter } from './routes/subjects.js';
 import { teachingAssignmentRouter } from './routes/teaching-assignments.js';
 import { timetableConfigurationRouter } from './routes/timetable-configuration.js';
 import { timetableRequirementRouter } from './routes/timetable-requirements.js';
+import { timetableAvailabilityRouter } from './routes/timetable-availability.js';
 
 export type DatabaseHealthCheck = () => Promise<void>;
 
@@ -32,6 +33,7 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   app.use('/api/v1', teachingAssignmentRouter);
   app.use('/api/v1', timetableConfigurationRouter);
   app.use('/api/v1', timetableRequirementRouter);
+  app.use('/api/v1', timetableAvailabilityRouter);
   app.use((_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested resource was not found.' } }));
   app.use(errorHandler);
   return app;
