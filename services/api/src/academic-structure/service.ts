@@ -49,6 +49,12 @@ export async function deleteAcademicYear(collegeId: string, academicYearId: stri
   return result.count === 1;
 }
 
+export async function getSemester(collegeId: string, semesterId: string) {
+  return prisma.semester.findFirst({
+    where: { id: semesterId, academicYear: { collegeId } }, select: semesterSelect,
+  });
+}
+
 export async function listSemesters(collegeId: string, academicYearId: string) {
   return prisma.semester.findMany({
     where: { academicYearId, academicYear: { collegeId } },
