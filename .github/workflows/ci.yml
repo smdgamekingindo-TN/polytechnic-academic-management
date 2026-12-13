@@ -42,6 +42,11 @@ jobs:
         with:
           node-version: 22
       - run: npm install --no-audit --no-fund
+      - name: Validate Prisma schema
+        run: npm run db:validate
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/pams_ci?schema=public
+      - run: npm run db:generate
       - run: npm run typecheck
       - run: npm test
       - run: npm run build
