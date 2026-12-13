@@ -35,3 +35,16 @@ The database integration exposes `POST /api/v1/timetables/:timetableId/generate`
 - Successful output replaces draft entries inside a serializable database transaction. The persisted timetable is then checked with the timetable validation service before the transaction commits. Validation failure rolls the transaction back, preserving the previous draft entries.
 - Successful generation records `generatedAt` while retaining the `DRAFT` status. Lifecycle promotion to `GENERATED` and publication are intentionally handled by the later lifecycle work.
 - Required laboratory selection is enforced from the existing requirement field. Equipment constraints remain unavailable until the domain schema defines an assignment-level required-equipment policy.
+
+
+## Timetable lifecycle and publication
+
+The lifecycle API is `POST /api/v1/timetables/:timetableId/transitions` with one action: `GENERATE`, `PUBLISH`, or `ARCHIVE`. Only Admin and HOD users can transition versions, and every operation is scoped to the caller's college and (for HOD) assigned branches.
+
+- `DRAFT → GENERATED` is allowed only after the database-backed generator has populated `generatedAt`. The timetable is validated before the transition.
+- `GENERATED → PUBLISHED` re-runs validation in the same serializable transaction. Any previous published version for that section is archived atomically, then the selected version is published and its publisher/time recorded.
+- `PUBLISHED → ARCHIVED` archives the published version.
+- All other transitions are rejected. Published and archived entries are immutable. Admin/HOD may make manual adjustments while a version is DRAFT or GENERATED; publication validation is the final gate.
+- Each successful transition writes an immutable lifecycle event containing actor, prior status, new status and timestamp in the same transaction.
+
+The transition does not invent college approval roles, effective dates or other policy. Publication is the explicit Admin/HOD action.
