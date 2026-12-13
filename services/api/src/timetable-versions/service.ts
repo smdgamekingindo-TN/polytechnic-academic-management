@@ -1,6 +1,7 @@
 import { prisma } from '../db/prisma.js';
 
 export type TimetableScope = {
+  userId: string;
   collegeId: string;
   role: 'ADMIN' | 'HOD' | 'TEACHER';
   branchIds: string[];
