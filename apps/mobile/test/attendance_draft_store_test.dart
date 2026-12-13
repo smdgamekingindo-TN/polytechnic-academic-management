@@ -115,6 +115,49 @@ void main() {
   });
 
 
+
+  test('upgrades an existing version 1 draft database', () async {
+    final path = p.join(tempDirectory.path, 'attendance-test.db');
+    final oldDatabase = await databaseFactoryFfi.openDatabase(
+      path,
+      options: OpenDatabaseOptions(
+        version: 1,
+        onCreate: (db, _) async {
+          await db.execute('''
+            CREATE TABLE attendance_drafts (
+              id TEXT PRIMARY KEY,
+              user_id TEXT NOT NULL,
+              assignment_id TEXT NOT NULL,
+              attendance_date TEXT NOT NULL,
+              records_json TEXT NOT NULL,
+              status TEXT NOT NULL,
+              server_session_id TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              UNIQUE(user_id, assignment_id, attendance_date)
+            )
+          ''');
+        },
+      ),
+    );
+    await oldDatabase.close();
+
+    expect(await store.cachedAssignments('teacher-1'), isNull);
+    await store.cacheRoster(
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      sectionId: 'section-1',
+      students: const [],
+    );
+    expect(
+      (await store.cachedRoster(
+        userId: 'teacher-1',
+        assignmentId: 'assignment-1',
+      ))!['students'],
+      isEmpty,
+    );
+  });
+
   test('caches assignments separately for each teacher', () async {
     final assignments = [
       {
