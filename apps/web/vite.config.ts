@@ -6,7 +6,7 @@ export default defineConfig({
   server: {
     proxy: {
       '/api': {
-        target: process.env.PAMS_API_PROXY_TARGET ?? 'http://localhost:4000',
+        target: 'http://localhost:4000',
         changeOrigin: true,
       },
     },
