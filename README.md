@@ -38,7 +38,7 @@ Authenticated users can read timetable configuration. Admin-only writes:
 - Working weekdays: `GET /api/v1/schedule-days`, `POST /api/v1/schedule-days`, `PATCH /api/v1/schedule-days/:dayId`, `DELETE /api/v1/schedule-days/:dayId`.
 - Period/break slots: `GET /api/v1/period-slots`, `POST /api/v1/period-slots`, `PATCH /api/v1/period-slots/:slotId`, `DELETE /api/v1/period-slots/:slotId`.
 
-All resources are scoped to the authenticated college. Room branch links are validated against that college. HOD/Teacher room reads include shared rooms and rooms in authorized branches. Weekdays use ISO numbering (Monday=1, Sunday=7). Slot times are minute offsets from midnight; breaks have type `BREAK` and are not lesson periods. See [Timetable configuration API](docs/architecture/TIMETABLE_CONFIGURATION_API.md).
+All resources are scoped to the authenticated college. Room branch links are validated against that college. HOD/Teacher room reads include shared rooms and rooms in authorized branches. Weekdays use ISO numbering (Monday=1, Sunday=7). Slot times are minute offsets from midnight; breaks have type `BREAK` and are not lesson periods. Weekly theory/practical period requirements and consecutive practical session lengths are stored per teaching assignment, with an optional preferred laboratory. See [Timetable configuration API](docs/architecture/TIMETABLE_CONFIGURATION_API.md).
 
 ## Important boundaries
 - The web client is online-first; Android classroom workflows are intended to work offline.
