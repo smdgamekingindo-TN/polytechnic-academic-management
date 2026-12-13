@@ -69,6 +69,9 @@ npm run dev
 The API listens on port 4000 by default:
 - `GET /api/v1/health/live`
 - `GET /api/v1/health/ready`
+- `GET /api/v1/college` and `PATCH /api/v1/college` (authenticated; updates Admin-only)
+- `GET /api/v1/branches` and `GET /api/v1/branches/:branchId` (authenticated and scope-filtered)
+- `POST /api/v1/branches`, `PATCH /api/v1/branches/:branchId` and `DELETE /api/v1/branches/:branchId` (Admin-only)
 
 The readiness endpoint explicitly reports that the database is not configured yet.
 
