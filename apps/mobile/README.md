@@ -52,7 +52,9 @@ For a physical Android device, set `PAMS_API_BASE_URL` to the API host reachable
 - Cached roster timestamps are shown. The roster may be stale if students were added, removed or moved since the last successful refresh.
 - HTTP authorization/client errors do not trigger offline fallback; an expired or rejected session must be resolved by signing in again.
 - Saved attendance sessions are not cached. Creating/submitting attendance still requires a working API connection.
-- Access tokens, refresh tokens and passwords are never written to the local database.
+- Access and refresh tokens are stored together using the platform secure-storage plugin (Android encrypted storage); they are never written to the local SQLite database.
+- A still-valid access token restores the teacher workspace after an app restart. If it has expired, the app rotates the refresh token through `POST /api/v1/auth/refresh` and securely replaces the stored session.
+- Sign-out clears the local secure session before attempting server-side refresh-session revocation. A network failure cannot leave the device locally signed in.
 
 Attendance submission uses a durable SQLite outbox. Each queued register keeps a stable request ID across retries, and the API stores that ID uniquely so a timeout followed by a retry returns the original attendance session instead of creating a duplicate. The request key is bound to the submitting teacher, assignment, date and exact student/status payload; reusing it for different content is rejected.
 

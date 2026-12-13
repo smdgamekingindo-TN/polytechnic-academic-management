@@ -1,9 +1,28 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pams_mobile/auth_session_store.dart';
 import 'package:pams_mobile/main.dart';
+
+class TestSecureStorage implements SecureStorageBackend {
+  @override
+  Future<String?> read(String key) async => null;
+
+  @override
+  Future<void> write(String key, String value) async {}
+
+  @override
+  Future<void> delete(String key) async {}
+}
+
+Future<void> pumpApp(WidgetTester tester) async {
+  await tester.pumpWidget(
+    PamsApp(sessionStore: AuthSessionStore(backend: TestSecureStorage())),
+  );
+  await tester.pumpAndSettle();
+}
 
 void main() {
   testWidgets('PAMS opens the teacher sign-in screen', (tester) async {
-    await tester.pumpWidget(const PamsApp());
+    await pumpApp(tester);
 
     expect(find.text('PAMS Teacher'), findsOneWidget);
     expect(find.text('College email'), findsOneWidget);
@@ -13,7 +32,7 @@ void main() {
 
   testWidgets('sign-in validates empty credentials without making a request',
       (tester) async {
-    await tester.pumpWidget(const PamsApp());
+    await pumpApp(tester);
     await tester.tap(find.text('Sign in'));
     await tester.pump();
 
