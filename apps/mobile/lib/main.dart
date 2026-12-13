@@ -1,8 +1,8 @@
 // Flutter 3.50 temporarily deprecates the stable Material library during its
 // package transition. Keep the supported Flutter SDK widgets until the
 // replacement package is stable and compatible with this application.
-// ignore: deprecated_member_use
 import 'dart:convert';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 
@@ -150,8 +150,9 @@ class _PamsHomePageState extends State<PamsHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_accessToken == null)
+    if (_accessToken == null) {
       return SignInScreen(api: _api, onSignedIn: _signedIn);
+    }
     return AttendanceHome(
         api: _api, token: _accessToken!, user: _user!, onSignOut: _signOut);
   }
@@ -184,13 +185,15 @@ class _SignInScreenState extends State<SignInScreen> {
       final result =
           await widget.api.signIn(_email.text.trim(), _password.text);
       final user = result['user'] as Map<String, dynamic>;
-      if (user['role'] != 'TEACHER')
+      if (user['role'] != 'TEACHER') {
         throw Exception(
             'This mobile attendance workspace is for teacher accounts.');
+      }
       widget.onSignedIn(result);
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -377,8 +380,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       final id = await widget.api.createSession(
           widget.token, assignment['id'] as String, _date, records);
       await _loadSelected();
-      if (mounted)
+      if (mounted) {
         setState(() => _notice = 'Attendance saved · ${id.substring(0, 8)}');
+      }
     } catch (e) {
       if (mounted) setState(() => _error = _message(e));
     } finally {
@@ -443,7 +447,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                         'No teaching assignments are available for this account.'),
               if (_assignments.isNotEmpty) ...[
                 DropdownButtonFormField<String>(
-                  value: _assignmentId,
+                  initialValue: _assignmentId,
                   isExpanded: true,
                   decoration: const InputDecoration(
                       labelText: 'Assigned subject and section'),
@@ -478,7 +482,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                                       .titleMedium
                                       ?.copyWith(fontWeight: FontWeight.bold)),
                               const Spacer(),
-                              Text('${present} / ${_students.length} present',
+                              Text('$present / ${_students.length} present',
                                   style: const TextStyle(
                                       fontSize: 12, color: Colors.green))
                             ]),
@@ -496,10 +500,11 @@ class _AttendanceHomeState extends State<AttendanceHome> {
                                     initialDate: DateTime.parse(_date),
                                     firstDate: DateTime(2000),
                                     lastDate: DateTime.now());
-                                if (picked != null)
+                                if (picked != null) {
                                   setState(() => _date = picked
                                       .toIso8601String()
                                       .substring(0, 10));
+                                }
                               },
                             ),
                             const SizedBox(height: 8),
@@ -624,15 +629,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
       await widget.api.correctRecord(widget.token, id, status, reason);
       final refreshed = await widget.api
           .session(widget.token, widget.session['id'] as String);
-      if (mounted)
+      if (mounted) {
         setState(() {
           _session = refreshed;
           _reasons[id]?.clear();
         });
+      }
     } catch (e) {
-      if (mounted)
+      if (mounted) {
         ScaffoldMessenger.of(context)
             .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
