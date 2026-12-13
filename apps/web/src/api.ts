@@ -264,6 +264,30 @@ export async function listAcademicYears(accessToken: string): Promise<AcademicYe
   const result = await authenticatedRequest<{ academicYears: AcademicYear[] }>('/academic-years', accessToken);
   return result.academicYears;
 }
+export type Semester = { id: string; academicYearId: string; number: number; name: string | null; startsOn: string | null; endsOn: string | null };
+export async function listSemesters(accessToken: string, academicYearId: string): Promise<Semester[]> {
+  const result = await authenticatedRequest<{ semesters: Semester[] }>(`/academic-years/${encodeURIComponent(academicYearId)}/semesters`, accessToken);
+  return result.semesters;
+}
+export async function createSemester(accessToken: string, academicYearId: string, payload: {
+  number: number; name?: string; startsOn?: string; endsOn?: string;
+}): Promise<Semester> {
+  const result = await postJson<{ semester: Semester }>(`/academic-years/${encodeURIComponent(academicYearId)}/semesters`, accessToken, payload);
+  return result.semester;
+}
+export async function createSection(accessToken: string, branchId: string, payload: {
+  semesterId: string; yearOfStudy: number; name: string;
+}): Promise<Section> {
+  const result = await postJson<{ section: Section }>(`/branches/${encodeURIComponent(branchId)}/sections`, accessToken, payload);
+  return result.section;
+}
+export async function createTeachingAssignment(accessToken: string, payload: {
+  teacherId: string; subjectId: string; sectionId: string;
+}): Promise<TeachingAssignment> {
+  const result = await postJson<{ assignment: TeachingAssignment }>('/teaching-assignments', accessToken, payload);
+  return result.assignment;
+}
+
 export async function createAcademicYear(accessToken: string, payload: { name: string; startsOn: string; endsOn: string }): Promise<AcademicYear> {
   const result = await postJson<{ academicYear: AcademicYear }>('/academic-years', accessToken, payload);
   return result.academicYear;
