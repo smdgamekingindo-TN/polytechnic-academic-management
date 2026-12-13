@@ -260,3 +260,51 @@ button:disabled { opacity: .6; cursor: not-allowed; }
   .schedule-table td { height: auto; }
   .class-block { break-inside: avoid; }
 }
+
+/* T5 Attendance toolbar, warning, and ConfirmDialog */
+.attendance-warning {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  color: var(--status-warning);
+  background: var(--status-warning-bg);
+  font-size: 13px;
+  font-weight: 600;
+}
+.roster-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.roster-toolbar input {
+  flex: 1 1 180px;
+  min-width: 0;
+  height: 38px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+}
+.roster-bulk-actions { display: flex; gap: 6px; }
+.confirm-backdrop {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgb(15 23 42 / 50%);
+  z-index: 60;
+}
+.confirm-dialog {
+  width: min(100%, 440px);
+  padding: 24px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-md);
+  background: var(--surface-card);
+  box-shadow: 0 20px 40px rgb(15 23 42 / 18%);
+}
+.confirm-dialog h2 { margin: 0 0 10px; font-size: 18px; }
+.confirm-dialog p { margin: 0 0 20px; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
+.confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
