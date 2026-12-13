@@ -103,3 +103,14 @@ The endpoint is read-only and uses the same college, branch and teacher visibili
 The response contains `valid`, `issueCount` and structured `issues` with assignment and subject identifiers, expected/actual values where relevant, and day/period sequence details for practical block issues. A timetable is valid only when no issues are reported.
 
 This endpoint does not change timetable state, generate allocations, or publish a timetable. It is a validation report only; publication lifecycle and generation remain separate work.
+
+
+## Complete weekly timetable read model
+
+`GET /api/v1/timetables/:timetableId` returns a complete weekly display payload for the authorized section. In addition to version metadata and entries, it includes the section, branch and semester context plus `weeklySchedule`:
+
+- `workingDays`: configured working weekdays in ISO order.
+- `periodSlots`: all configured period slots in sequence order, including `BREAK` slots so clients can render breaks in their correct positions.
+- `entries`: theory and practical sessions together, ordered by weekday and period sequence, with subject, teacher, room and slot details.
+
+The response is read-only and respects the existing college, HOD branch and teacher section visibility scope. Clients can build one weekly grid without guessing working days, period labels or break positions. A missing timetable remains a 404; the API does not synthesize missing college configuration.
