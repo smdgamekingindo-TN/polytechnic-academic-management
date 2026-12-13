@@ -21,7 +21,7 @@ function accessibleTimetableWhere(scope: TimetableScope, timetableId: string) {
 async function validateAndSave(scope: TimetableScope, timetableId: string, input: EntryInput, entryId?: string) {
   return prisma.$transaction(async (tx) => {
     const timetable = await tx.timetableVersion.findFirst({
-      where: { ...accessibleTimetableWhere(scope, timetableId), status: 'DRAFT' },
+      where: { ...accessibleTimetableWhere(scope, timetableId), status: { in: ['DRAFT', 'GENERATED'] } },
       select: { id: true, sectionId: true },
     });
     if (!timetable) return { kind: 'LOCKED' as const };
@@ -139,7 +139,7 @@ export async function deleteEntry(scope: TimetableScope, timetableId: string, en
   const result = await prisma.timetableEntry.deleteMany({
     where: {
       id: entryId, timetableVersionId: timetableId,
-      timetableVersion: { ...accessibleTimetableWhere(scope, timetableId), status: 'DRAFT' },
+      timetableVersion: { ...accessibleTimetableWhere(scope, timetableId), status: { in: ['DRAFT', 'GENERATED'] } },
     },
   });
   return result.count === 1;
