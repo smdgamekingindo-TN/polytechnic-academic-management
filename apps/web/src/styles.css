@@ -308,3 +308,29 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 .confirm-dialog h2 { margin: 0 0 10px; font-size: 18px; }
 .confirm-dialog p { margin: 0 0 20px; color: var(--text-secondary); font-size: 14px; line-height: 1.6; }
 .confirm-actions { display: flex; justify-content: flex-end; gap: 10px; }
+
+
+.report-actions { display: flex; gap: 8px; }
+.filters input[type="number"] { width: 100%; min-width: 0; height: 42px; padding: 0 12px; border: 1px solid #dfe3ed; border-radius: 9px; color: #263149; background: #fff; font: inherit; font-size: 13px; }
+.report-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 18px; }
+.kpi-card { padding: 16px 18px; border: 1px solid #e7eaf2; border-radius: 14px; background: white; }
+.kpi-card span { display: block; color: #647087; font-size: 12px; font-weight: 700; }
+.kpi-card strong { display: block; margin-top: 6px; font-size: 24px; color: #172033; }
+.report-table { width: 100%; min-width: 640px; border-collapse: collapse; }
+.report-table th, .report-table td { padding: 12px 14px; border-bottom: 1px solid #edf0f5; text-align: left; font-size: 13px; }
+.report-table thead th { color: #515b70; background: #f8f9fc; font-size: 12px; font-weight: 800; }
+.status-shortage { color: #b42318; background: #fff0ef; }
+@media (max-width: 760px) { .report-kpis { grid-template-columns: 1fr; } }
+
+.timetable-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.setup-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; border-bottom: 1px solid #e7eaf2; }
+.setup-grid { display: grid; grid-template-columns: minmax(280px, 0.85fr) minmax(0, 1.15fr); gap: 18px; align-items: start; }
+.setup-form { display: flex; flex-direction: column; gap: 14px; }
+.setup-form h2, .attendance-card h2 { margin: 0 0 6px; font-size: 18px; }
+.setup-form label { display: flex; flex-direction: column; gap: 6px; color: #59647a; font-size: 12px; font-weight: 700; }
+.setup-form input, .setup-form select { width: 100%; height: 42px; padding: 0 12px; border: 1px solid #dfe3ed; border-radius: 9px; background: #fff; font: inherit; font-size: 13px; }
+.setup-list { list-style: none; margin: 0; padding: 0; }
+.setup-list li { display: flex; justify-content: space-between; gap: 12px; padding: 11px 4px; border-bottom: 1px solid #edf0f5; font-size: 13px; }
+.setup-list li strong { color: #354057; }
+.setup-list li span { color: #647087; }
+@media (max-width: 800px) { .setup-grid { grid-template-columns: 1fr; } }

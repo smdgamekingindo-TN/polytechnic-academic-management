@@ -220,3 +220,113 @@ export async function correctAttendanceRecord(accessToken: string, recordId: str
   });
   if (!response.ok) throw await readError(response);
 }
+
+
+
+async function postJson<T>(path: string, accessToken: string, body?: unknown): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) throw await readError(response);
+  return await response.json() as T;
+}
+
+export async function createTimetableDraft(accessToken: string, sectionId: string, name?: string): Promise<TimetableSummary> {
+  const result = await postJson<{ timetable: TimetableSummary }>(`/sections/${sectionId}/timetables`, accessToken, name ? { name } : {});
+  return result.timetable;
+}
+
+export async function generateTimetable(accessToken: string, timetableId: string): Promise<{ entryCount: number; searchNodes: number }> {
+  return postJson<{ entryCount: number; searchNodes: number }>(`/timetables/${timetableId}/generate`, accessToken);
+}
+
+export async function transitionTimetable(
+  accessToken: string,
+  timetableId: string,
+  action: 'GENERATE' | 'PUBLISH' | 'ARCHIVE',
+): Promise<TimetableSummary> {
+  const result = await postJson<{ timetable: TimetableSummary }>(`/timetables/${timetableId}/transitions`, accessToken, { action });
+  return result.timetable;
+}
+
+export type AcademicYear = { id: string; name: string; startsOn: string; endsOn: string };
+export type Teacher = { id: string; teacherCode: string; fullName: string };
+export type Subject = { id: string; branchId: string; code: string; name: string; type: 'THEORY' | 'PRACTICAL' };
+export type Room = { id: string; branchId: string | null; code: string; name: string; type: 'CLASSROOM' | 'LABORATORY'; capacity: number };
+
+export async function createBranch(accessToken: string, payload: { name: string; code: string }): Promise<Branch> {
+  const result = await postJson<{ branch: Branch }>('/branches', accessToken, payload);
+  return result.branch;
+}
+export async function listAcademicYears(accessToken: string): Promise<AcademicYear[]> {
+  const result = await authenticatedRequest<{ academicYears: AcademicYear[] }>('/academic-years', accessToken);
+  return result.academicYears;
+}
+export async function createAcademicYear(accessToken: string, payload: { name: string; startsOn: string; endsOn: string }): Promise<AcademicYear> {
+  const result = await postJson<{ academicYear: AcademicYear }>('/academic-years', accessToken, payload);
+  return result.academicYear;
+}
+export async function listTeachers(accessToken: string): Promise<Teacher[]> {
+  const result = await authenticatedRequest<{ teachers: Teacher[] }>('/teachers', accessToken);
+  return result.teachers;
+}
+export async function createTeacher(accessToken: string, payload: { teacherCode: string; fullName: string }): Promise<Teacher> {
+  const result = await postJson<{ teacher: Teacher }>('/teachers', accessToken, payload);
+  return result.teacher;
+}
+export async function listSubjects(accessToken: string): Promise<Subject[]> {
+  const result = await authenticatedRequest<{ subjects: Subject[] }>('/subjects', accessToken);
+  return result.subjects;
+}
+export async function createSubject(accessToken: string, payload: { branchId: string; code: string; name: string; type: 'THEORY' | 'PRACTICAL' }): Promise<Subject> {
+  const result = await postJson<{ subject: Subject }>('/subjects', accessToken, payload);
+  return result.subject;
+}
+export async function listRooms(accessToken: string): Promise<Room[]> {
+  const result = await authenticatedRequest<{ rooms: Room[] }>('/rooms', accessToken);
+  return result.rooms;
+}
+export async function createRoom(accessToken: string, payload: { code: string; name: string; type: 'CLASSROOM' | 'LABORATORY'; capacity: number; branchId?: string }): Promise<Room> {
+  const result = await postJson<{ room: Room }>('/rooms', accessToken, payload);
+  return result.room;
+}
+
+
+export type AttendanceReportStudent = {
+  studentId: string;
+  pin: string;
+  fullName: string;
+  conductedSessions: number;
+  presentSessions: number;
+  absentSessions: number;
+  attendancePercentage: number;
+  isShortage: boolean;
+};
+
+export type AttendanceSummaryReport = {
+  section: {
+    id: string;
+    name: string;
+    yearOfStudy: number;
+    branch: { id: string; code: string; name: string };
+  };
+  threshold: number;
+  totalSessions: number;
+  totalStudents: number;
+  shortageCount: number;
+  students: AttendanceReportStudent[];
+};
+
+export async function getAttendanceSummaryReport(
+  accessToken: string,
+  sectionId: string,
+  threshold: number,
+): Promise<AttendanceSummaryReport> {
+  const result = await authenticatedRequest<{ report: AttendanceSummaryReport }>(
+    `/reports/attendance-summary?sectionId=${encodeURIComponent(sectionId)}&threshold=${encodeURIComponent(String(threshold))}`,
+    accessToken,
+  );
+  return result.report;
+}

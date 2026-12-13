@@ -2,10 +2,13 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import ReactDOM from 'react-dom/client';
 import {
   signIn, signOut, configureAuthSessionHandler, listBranches, listSections, listTimetables, getTimetable,
+  createTimetableDraft, generateTimetable, transitionTimetable,
   type AuthSession, type Branch, type Section, type TimetableSummary, type TimetableDetail,
 } from './api';
 import './styles.css';
 import { AttendancePanel } from './AttendancePanel';
+import { ReportsPanel } from './ReportsPanel';
+import { CollegeSetupPanel } from './CollegeSetupPanel';
 import { AppShell, type WorkspaceView } from './components/AppShell';
 
 const DAY_NAMES: Record<number, string> = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
@@ -26,6 +29,8 @@ function App(): React.JSX.Element {
   const [sectionId, setSectionId] = useState('');
   const [timetableId, setTimetableId] = useState('');
   const [loading, setLoading] = useState(false);
+  const [timetableBusy, setTimetableBusy] = useState(false);
+  const [timetableNotice, setTimetableNotice] = useState('');
   const [timetableError, setTimetableError] = useState('');
   const sessionRef = useRef<AuthSession | null>(null);
   sessionRef.current = session;
@@ -59,6 +64,64 @@ function App(): React.JSX.Element {
     setBusy(true);
     try { await signOut(session.refreshToken); } catch { /* Clear the local session even if offline. */ }
     finally { setSession(null); setPassword(''); setView('home'); setDetail(null); setBusy(false); }
+  }
+
+  const isManager = session?.user.role === 'ADMIN' || session?.user.role === 'HOD';
+
+  async function reloadBranches() {
+    if (!session) return;
+    const items = await listBranches(session.accessToken);
+    setBranches(items);
+    if (!branchId && items.length) setBranchId(items[0].id);
+  }
+
+  async function reloadTimetableVersions(targetId?: string) {
+    if (!session || !sectionId) return;
+    const items = await listTimetables(session.accessToken, sectionId);
+    setVersions(items);
+    const nextId = targetId ?? timetableId;
+    if (nextId && items.some(item => item.id === nextId)) {
+      setTimetableId(nextId);
+      setDetail(await getTimetable(session.accessToken, nextId));
+    } else if (items[0]) {
+      setTimetableId(items[0].id);
+    }
+  }
+
+  async function handleCreateDraft() {
+    if (!session || !sectionId) return;
+    setTimetableBusy(true); setTimetableError(''); setTimetableNotice('');
+    try {
+      const created = await createTimetableDraft(session.accessToken, sectionId);
+      await reloadTimetableVersions(created.id);
+      setTimetableNotice(`Created draft version v${created.version}.`);
+    } catch (reason) {
+      setTimetableError(reason instanceof Error ? reason.message : 'Unable to create draft.');
+    } finally { setTimetableBusy(false); }
+  }
+
+  async function handleGenerateTimetable() {
+    if (!session || !timetableId) return;
+    setTimetableBusy(true); setTimetableError(''); setTimetableNotice('');
+    try {
+      const result = await generateTimetable(session.accessToken, timetableId);
+      await reloadTimetableVersions(timetableId);
+      setTimetableNotice(`Generated ${result.entryCount} periods (${result.searchNodes} search nodes).`);
+    } catch (reason) {
+      setTimetableError(reason instanceof Error ? reason.message : 'Unable to generate timetable.');
+    } finally { setTimetableBusy(false); }
+  }
+
+  async function handleTransitionTimetable(action: 'PUBLISH' | 'ARCHIVE') {
+    if (!session || !timetableId) return;
+    setTimetableBusy(true); setTimetableError(''); setTimetableNotice('');
+    try {
+      const updated = await transitionTimetable(session.accessToken, timetableId, action);
+      await reloadTimetableVersions(updated.id);
+      setTimetableNotice(`Timetable status updated to ${updated.status}.`);
+    } catch (reason) {
+      setTimetableError(reason instanceof Error ? reason.message : 'Unable to update timetable status.');
+    } finally { setTimetableBusy(false); }
   }
 
   useEffect(() => {
@@ -125,15 +188,15 @@ function App(): React.JSX.Element {
       busy={busy}
       onLogout={handleLogout}
     >
-      {view === 'attendance' ? <AttendancePanel session={session} branches={branches} /> : view === 'home' ? <>
+      {view === 'setup' && isManager ? <CollegeSetupPanel session={session} branches={branches} onBranchesChanged={reloadBranches} /> : view === 'reports' ? <ReportsPanel session={session} branches={branches} /> : view === 'attendance' ? <AttendancePanel session={session} branches={branches} /> : view === 'home' ? <>
         <section className="welcome"><p className="eyebrow">YOUR WORKSPACE</p><h1>Welcome, {session.user.fullName.split(' ')[0]}.</h1><p className="intro">You are signed in as {session.user.role.toLowerCase()}. Choose a module to continue.</p></section>
         <section className="module-grid" aria-label="PAMS modules">
-          <article className="module-card"><span>01</span><h2>College setup</h2><p>Branches, semesters, sections, students and staff.</p><small>Management module</small></article>
+          {isManager ? <button className="module-card module-action" onClick={() => setView('setup')}><span>01</span><h2>College setup</h2><p>Branches, academic years, teachers, subjects and rooms.</p><small>Open college setup →</small></button> : <article className="module-card"><span>01</span><h2>College setup</h2><p>Branches, semesters, sections, students and staff.</p><small>Admin / HOD workspace</small></article>}
           <button className="module-card module-action" onClick={() => setView('timetable')}><span>02</span><h2>Timetable</h2><p>View complete weekly theory and practical schedules.</p><small>Open weekly timetable →</small></button>
           <article className="module-card"><span>03</span><h2>Question papers</h2><p>Prepare papers and review Course Outcome mapping.</p><small>Planned module</small></article>
           <article className="module-card"><span>04</span><h2>Marks</h2><p>Manage examination marks and approved calculations.</p><small>Planned module</small></article>
           <button className="module-card module-action" onClick={() => setView('attendance')}><span>05</span><h2>Attendance</h2><p>Record class attendance and review authorized corrections.</p><small>Open attendance →</small></button>
-          <article className="module-card"><span>06</span><h2>Reports</h2><p>Explore academic, attendance, marks and CO reports.</p><small>Planned module</small></article>
+          <button className="module-card module-action" onClick={() => setView('reports')}><span>06</span><h2>Reports</h2><p>Explore attendance summary and shortage reports.</p><small>Open reports →</small></button>
         </section>
       </> : <>
         <section className="page-heading"><div><p className="eyebrow">ACADEMIC SCHEDULE</p><h1>Weekly timetable</h1><p className="intro">Select a branch, section and timetable version to view its complete weekly schedule.</p></div><button className="secondary-button print-button" onClick={() => window.print()} disabled={!detail}>Print / Save PDF</button></section>
@@ -142,6 +205,7 @@ function App(): React.JSX.Element {
           <label>Section<select value={sectionId} onChange={event => setSectionId(event.target.value)}><option value="">Select section</option>{sections.map(item => <option key={item.id} value={item.id}>Year {item.yearOfStudy} · {item.name}</option>)}</select></label>
           <label>Version<select value={timetableId} onChange={event => setTimetableId(event.target.value)}><option value="">Select version</option>{versions.map(item => <option key={item.id} value={item.id}>v{item.version} · {item.status}{item.name ? ` · ${item.name}` : ''}</option>)}</select></label>
         </section>
+        {timetableNotice && <p className="attendance-notice" role="status">{timetableNotice}</p>}
         {timetableError && <p className="form-error" role="alert">{timetableError}</p>}
         {loading && <div className="empty-state">Loading timetable…</div>}
         {!loading && !timetableError && !branches.length && <div className="empty-state">No branches are available in your account scope.</div>}
