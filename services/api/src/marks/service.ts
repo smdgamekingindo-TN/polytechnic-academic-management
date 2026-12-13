@@ -96,6 +96,15 @@ export async function saveMarks(input: {
     select: { studentId: true },
   });
   if (enrolled.length !== studentIds.length) return { kind: 'STUDENT_OUTSIDE_SECTION' as const };
+  const existingEntries = await prisma.markEntry.findMany({
+    where: { assessmentId: assessment.id, studentId: { in: studentIds } },
+    select: { studentId: true, marks: true },
+  });
+  const existingByStudent = new Map(existingEntries.map(entry => [entry.studentId, Number(entry.marks)]));
+  if (input.entries.some(entry => existingByStudent.has(entry.studentId) &&
+    existingByStudent.get(entry.studentId) !== entry.marks && !entry.reason)) {
+    return { kind: 'INVALID_REASON' as const };
+  }
 
   await prisma.$transaction(async tx => {
     for (const entry of input.entries) {
@@ -106,7 +115,6 @@ export async function saveMarks(input: {
       if (!existing) {
         await tx.markEntry.create({ data: { assessmentId: assessment.id, studentId: entry.studentId, marks: entry.marks } });
       } else if (Number(existing.marks) !== entry.marks) {
-        if (!entry.reason) throw new Error('MARK_CORRECTION_REASON_REQUIRED');
         await tx.markEntry.update({ where: { id: existing.id }, data: { marks: entry.marks } });
         await tx.markCorrection.create({
           data: { markEntryId: existing.id, actorId: input.userId, previousMarks: existing.marks, newMarks: entry.marks, reason: entry.reason.trim() },
