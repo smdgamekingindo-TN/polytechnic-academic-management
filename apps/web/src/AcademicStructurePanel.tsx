@@ -83,6 +83,10 @@ export function AcademicStructurePanel({ session, branches }: Props): React.JSX.
   useEffect(() => { void loadStructure(); }, [session.accessToken, branches.map(item => item.id).join('|')]);
 
   useEffect(() => {
+    if (!semesters.some(item => item.id === semesterId)) setSemesterId(semesters[0]?.id ?? '');
+  }, [semesters, semesterId]);
+
+  useEffect(() => {
     if (!branchSections.some(item => item.id === sectionId)) setSectionId(branchSections[0]?.id ?? '');
   }, [branchSections, sectionId]);
 
