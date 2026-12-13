@@ -51,6 +51,71 @@ export async function signOut(refreshToken: string): Promise<void> {
   if (!response.ok && response.status !== 401) throw await readError(response);
 }
 
+export async function refreshSession(refreshToken: string): Promise<AuthSession> {
+  const response = await fetch(`${API_BASE}/auth/refresh`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refreshToken }),
+  });
+  if (!response.ok) throw await readError(response);
+  return await response.json() as AuthSession;
+}
+
+type AuthSessionHandler = {
+  getSession: () => AuthSession | null;
+  onSessionRefreshed: (next: AuthSession) => void;
+  onSessionExpired: () => void;
+};
+
+let authSessionHandler: AuthSessionHandler | null = null;
+let inFlightRefresh: Promise<AuthSession> | null = null;
+
+export function configureAuthSessionHandler(handler: AuthSessionHandler | null): void {
+  authSessionHandler = handler;
+}
+
+async function refreshWithSingleFlight(refreshToken: string): Promise<AuthSession> {
+  if (!inFlightRefresh) {
+    inFlightRefresh = refreshSession(refreshToken).finally(() => {
+      inFlightRefresh = null;
+    });
+  }
+  return inFlightRefresh;
+}
+
+async function fetchWithAuth(path: string, accessToken: string, init: RequestInit = {}): Promise<Response> {
+  const makeHeaders = (token: string): Record<string, string> => ({
+    ...(init.headers as Record<string, string> | undefined),
+    Authorization: `Bearer ${token}`,
+  });
+
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: makeHeaders(accessToken),
+  });
+
+  if (response.status !== 401 || !authSessionHandler) {
+    return response;
+  }
+
+  const current = authSessionHandler.getSession();
+  if (!current?.refreshToken) {
+    return response;
+  }
+
+  try {
+    const next = await refreshWithSingleFlight(current.refreshToken);
+    authSessionHandler.onSessionRefreshed(next);
+    return await fetch(`${API_BASE}${path}`, {
+      ...init,
+      headers: makeHeaders(next.accessToken),
+    });
+  } catch (error) {
+    authSessionHandler.onSessionExpired();
+    throw error;
+  }
+}
+
 
 export type Branch = { id: string; name: string; code: string };
 export type Section = { id: string; branchId: string; semesterId: string; yearOfStudy: number; name: string };
@@ -82,9 +147,7 @@ export type TimetableDetail = TimetableSummary & {
 };
 
 async function authenticatedRequest<T>(path: string, accessToken: string): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
-  });
+  const response = await fetchWithAuth(path, accessToken);
   if (!response.ok) throw await readError(response);
   return await response.json() as T;
 }
@@ -145,15 +208,15 @@ export async function getAttendanceSession(accessToken: string, sessionId: strin
   return result.session;
 }
 export async function createAttendanceSession(accessToken: string, payload: { teachingAssignmentId: string; attendanceDate: string; records: Array<{ studentId: string; status: 'PRESENT' | 'ABSENT' }> }): Promise<{ sessionId: string }> {
-  const response = await fetch(`${API_BASE}/attendance-sessions`, {
-    method: 'POST', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  const response = await fetchWithAuth('/attendance-sessions', accessToken, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
   });
   if (!response.ok) throw await readError(response);
   return await response.json() as { sessionId: string };
 }
 export async function correctAttendanceRecord(accessToken: string, recordId: string, status: 'PRESENT' | 'ABSENT', reason: string): Promise<void> {
-  const response = await fetch(`${API_BASE}/attendance-records/${recordId}`, {
-    method: 'PATCH', headers: { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reason }),
+  const response = await fetchWithAuth(`/attendance-records/${recordId}`, accessToken, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ status, reason }),
   });
   if (!response.ok) throw await readError(response);
 }

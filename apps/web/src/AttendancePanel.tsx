@@ -8,7 +8,12 @@ import {
 
 type Props = { session: AuthSession; branches: Branch[] };
 type Mark = 'PRESENT' | 'ABSENT';
-const today = () => new Date().toISOString().slice(0, 10);
+export const localTodayDate = (now = new Date()): string => {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+};
 
 export function AttendancePanel({ session, branches }: Props): React.JSX.Element {
   const [branchId, setBranchId] = useState(branches[0]?.id ?? '');
@@ -18,13 +23,19 @@ export function AttendancePanel({ session, branches }: Props): React.JSX.Element
   const [assignmentId, setAssignmentId] = useState('');
   const [students, setStudents] = useState<AttendanceStudent[]>([]);
   const [marks, setMarks] = useState<Record<string, Mark>>({});
-  const [date, setDate] = useState(today());
+  const [date, setDate] = useState(() => localTodayDate());
   const [sessions, setSessions] = useState<AttendanceSession[]>([]);
   const [selected, setSelected] = useState<AttendanceSession | null>(null);
   const [reasonByRecord, setReasonByRecord] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+
+  useEffect(() => {
+    if (!branchId && branches.length > 0) {
+      setBranchId(branches[0].id);
+    }
+  }, [branches, branchId]);
 
   useEffect(() => {
     if (!session || !branchId) { setSections([]); setSectionId(''); return; }
@@ -110,7 +121,7 @@ export function AttendancePanel({ session, branches }: Props): React.JSX.Element
           <div className="attendance-card-heading"><div><p className="eyebrow">NEW REGISTER</p><h2>Mark attendance</h2></div><span className="attendance-count">{students.length} students</span></div>
           <div className="attendance-form-grid">
             <label>Subject / faculty<select value={assignmentId} onChange={e => setAssignmentId(e.target.value)}><option value="">Select teaching assignment</option>{assignments.map(a => <option key={a.id} value={a.id}>{a.subject.code} · {a.subject.name} — {a.teacher.fullName}</option>)}</select></label>
-            <label>Attendance date<input type="date" value={date} max={today()} onChange={e => setDate(e.target.value)} /></label>
+            <label>Attendance date<input type="date" value={date} max={localTodayDate()} onChange={e => setDate(e.target.value)} /></label>
           </div>
           <div className="attendance-summary"><span><strong>{counts.present}</strong> Present</span><span><strong>{counts.absent}</strong> Absent</span></div>
           {!students.length ? <div className="empty-state">No enrolled students were found for this section.</div> : <div className="roster-list">

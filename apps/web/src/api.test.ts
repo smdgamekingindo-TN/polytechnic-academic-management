@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { signIn, signOut, listBranches, listSections, listTimetables, getTimetable, listTeachingAssignments, listSectionStudents, listAttendanceSessions, createAttendanceSession, correctAttendanceRecord } from './api';
+import { signIn, signOut, configureAuthSessionHandler, listBranches, listSections, listTimetables, getTimetable, listTeachingAssignments, listSectionStudents, listAttendanceSessions, createAttendanceSession, correctAttendanceRecord, type AuthSession } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -108,5 +108,55 @@ describe('authenticated attendance client', () => {
     expect(fetchMock.mock.calls[1]).toEqual(['/api/v1/attendance-records/record-1', {
       method: 'PATCH', headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ABSENT', reason: 'Verified by teacher' }),
     }]);
+  });
+
+  it('refreshes an expired access token once on 401 and retries the request', async () => {
+    let current: AuthSession = {
+      user: { id: 'user-1', email: 'admin@college.test', fullName: 'Admin', role: 'ADMIN', collegeId: 'college-1', teacherId: null, branchIds: ['b1'] },
+      accessToken: 'expired-token',
+      refreshToken: 'refresh-1',
+      refreshTokenExpiresAt: '2027-01-01T00:00:00.000Z',
+    };
+    const refreshed: AuthSession = { ...current, accessToken: 'fresh-token', refreshToken: 'refresh-2' };
+    const onSessionRefreshed = vi.fn((next: AuthSession) => { current = next; });
+    const onSessionExpired = vi.fn();
+    configureAuthSessionHandler({ getSession: () => current, onSessionRefreshed, onSessionExpired });
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'INVALID_ACCESS_TOKEN', message: 'Expired' } }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(refreshed), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ branches: [{ id: 'b1', name: 'Computer', code: 'CM' }] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      await expect(listBranches('expired-token')).resolves.toEqual([{ id: 'b1', name: 'Computer', code: 'CM' }]);
+      expect(onSessionRefreshed).toHaveBeenCalledWith(refreshed);
+      expect(onSessionExpired).not.toHaveBeenCalled();
+    } finally {
+      configureAuthSessionHandler(null);
+    }
+  });
+
+  it('calls onSessionExpired when refresh fails on 401', async () => {
+    const current: AuthSession = {
+      user: { id: 'user-1', email: 'admin@college.test', fullName: 'Admin', role: 'ADMIN', collegeId: 'college-1', teacherId: null, branchIds: ['b1'] },
+      accessToken: 'expired-token',
+      refreshToken: 'bad-refresh',
+      refreshTokenExpiresAt: '2027-01-01T00:00:00.000Z',
+    };
+    const onSessionExpired = vi.fn();
+    configureAuthSessionHandler({ getSession: () => current, onSessionRefreshed: vi.fn(), onSessionExpired });
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'INVALID_ACCESS_TOKEN', message: 'Expired' } }), { status: 401 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: { code: 'INVALID_REFRESH_TOKEN', message: 'Revoked' } }), { status: 401 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      await expect(listBranches('expired-token')).rejects.toThrow('Revoked');
+      expect(onSessionExpired).toHaveBeenCalledTimes(1);
+    } finally {
+      configureAuthSessionHandler(null);
+    }
   });
 });

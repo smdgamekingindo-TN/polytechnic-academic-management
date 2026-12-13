@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import ReactDOM from 'react-dom/client';
 import {
-  signIn, signOut, listBranches, listSections, listTimetables, getTimetable,
+  signIn, signOut, configureAuthSessionHandler, listBranches, listSections, listTimetables, getTimetable,
   type AuthSession, type Branch, type Section, type TimetableSummary, type TimetableDetail,
 } from './api';
 import './styles.css';
@@ -26,6 +26,26 @@ function App(): React.JSX.Element {
   const [timetableId, setTimetableId] = useState('');
   const [loading, setLoading] = useState(false);
   const [timetableError, setTimetableError] = useState('');
+  const sessionRef = useRef<AuthSession | null>(null);
+  sessionRef.current = session;
+
+  useEffect(() => {
+    configureAuthSessionHandler({
+      getSession: () => sessionRef.current,
+      onSessionRefreshed: (next) => {
+        sessionRef.current = next;
+        setSession(next);
+      },
+      onSessionExpired: () => {
+        sessionRef.current = null;
+        setSession(null);
+        setView('home');
+        setDetail(null);
+        setError('Your session expired. Sign in again.');
+      },
+    });
+    return () => configureAuthSessionHandler(null);
+  }, []);
 
   async function handleLogin(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setError(''); setBusy(true);
