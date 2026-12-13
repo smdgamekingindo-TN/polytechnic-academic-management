@@ -157,3 +157,40 @@ export async function correctAttendanceRecord(accessToken: string, recordId: str
   });
   if (!response.ok) throw await readError(response);
 }
+
+export type AttendanceReportStudent = {
+  studentId: string;
+  pin: string;
+  fullName: string;
+  conductedSessions: number;
+  presentSessions: number;
+  absentSessions: number;
+  attendancePercentage: number;
+  isShortage: boolean;
+};
+
+export type AttendanceSummaryReport = {
+  section: {
+    id: string;
+    name: string;
+    yearOfStudy: number;
+    branch: { id: string; code: string; name: string };
+  };
+  threshold: number;
+  totalSessions: number;
+  totalStudents: number;
+  shortageCount: number;
+  students: AttendanceReportStudent[];
+};
+
+export async function getAttendanceSummaryReport(
+  accessToken: string,
+  sectionId: string,
+  threshold: number,
+): Promise<AttendanceSummaryReport> {
+  const result = await authenticatedRequest<{ report: AttendanceSummaryReport }>(
+    `/reports/attendance-summary?sectionId=${encodeURIComponent(sectionId)}&threshold=${encodeURIComponent(String(threshold))}`,
+    accessToken,
+  );
+  return result.report;
+}
