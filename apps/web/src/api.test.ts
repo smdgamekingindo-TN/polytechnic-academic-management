@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { signIn, signOut, listBranches, listSections, listTimetables, getTimetable } from './api';
+import { signIn, signOut, listBranches, listSections, listTimetables, getTimetable, listTeachingAssignments, listSectionStudents, listAttendanceSessions, createAttendanceSession, correctAttendanceRecord } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -68,5 +68,45 @@ describe('authenticated timetable client', () => {
       '/api/v1/timetables/timetable-1',
     ]);
     expect(fetchMock.mock.calls.every(call => (call[1] as RequestInit).headers && ((call[1] as RequestInit).headers as Record<string, string>).Authorization === 'Bearer token')).toBe(true);
+  });
+});
+
+
+describe('authenticated attendance client', () => {
+  it('loads teaching assignments, enrolled students and attendance sessions in section scope', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ assignments: [{ id: 'assignment-1' }] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ students: [
+        { id: 'student-1', pin: '26001', fullName: 'Student One', enrollments: [{ sectionId: 'section-1' }] },
+        { id: 'student-2', pin: '26002', fullName: 'Student Two', enrollments: [{ sectionId: 'section-2' }] },
+      ] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ sessions: [{ id: 'session-1' }] }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(listTeachingAssignments('token', 'section-1')).resolves.toEqual([{ id: 'assignment-1' }]);
+    await expect(listSectionStudents('token', 'section-1')).resolves.toEqual([{ id: 'student-1', pin: '26001', fullName: 'Student One' }]);
+    await expect(listAttendanceSessions('token', 'section-1')).resolves.toEqual([{ id: 'session-1' }]);
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      '/api/v1/teaching-assignments?sectionId=section-1',
+      '/api/v1/students?sectionId=section-1',
+      '/api/v1/attendance-sessions?sectionId=section-1',
+    ]);
+  });
+
+  it('creates attendance and submits audited corrections with bearer authentication', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ sessionId: 'session-1' }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: 'updated' }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const payload = { teachingAssignmentId: 'assignment-1', attendanceDate: '2026-12-13', records: [{ studentId: 'student-1', status: 'PRESENT' as const }] };
+
+    await expect(createAttendanceSession('token', payload)).resolves.toEqual({ sessionId: 'session-1' });
+    await expect(correctAttendanceRecord('token', 'record-1', 'ABSENT', 'Verified by teacher')).resolves.toBeUndefined();
+    expect(fetchMock.mock.calls[0]).toEqual(['/api/v1/attendance-sessions', {
+      method: 'POST', headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+    }]);
+    expect(fetchMock.mock.calls[1]).toEqual(['/api/v1/attendance-records/record-1', {
+      method: 'PATCH', headers: { Authorization: 'Bearer token', 'Content-Type': 'application/json' }, body: JSON.stringify({ status: 'ABSENT', reason: 'Verified by teacher' }),
+    }]);
   });
 });
