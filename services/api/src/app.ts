@@ -2,6 +2,7 @@ import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './routes/auth.js';
+import { collegeRouter } from './routes/college.js';
 
 export type DatabaseHealthCheck = () => Promise<void>;
 
@@ -13,6 +14,7 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1', collegeRouter);
 
   app.get('/api/v1/health/live', (_request, response) => {
     response.status(200).json({ status: 'ok' });
