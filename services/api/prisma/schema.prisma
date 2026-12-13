@@ -225,6 +225,7 @@ model User {
   sessions     RefreshSession[]
   timetablesCreated TimetableVersion[] @relation("TimetableCreatedBy")
   timetablesPublished TimetableVersion[] @relation("TimetablePublishedBy")
+  timetableLifecycleEvents TimetableLifecycleEvent[]
 
   @@index([collegeId, role])
   @@map("users")
@@ -364,6 +365,7 @@ model TimetableVersion {
   createdBy         User?           @relation("TimetableCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
   publishedBy       User?           @relation("TimetablePublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
   entries           TimetableEntry[]
+  lifecycleEvents   TimetableLifecycleEvent[]
 
   @@unique([sectionId, version])
   @@index([sectionId, status])
@@ -389,4 +391,20 @@ model TimetableEntry {
   @@index([teachingAssignmentId, dayOfWeek])
   @@index([roomId, dayOfWeek])
   @@map("timetable_entries")
+}
+
+
+model TimetableLifecycleEvent {
+  id                String          @id @default(uuid()) @db.Uuid
+  timetableVersionId String         @db.Uuid @map("timetable_version_id")
+  actorId           String          @db.Uuid @map("actor_id")
+  fromStatus        TimetableStatus @map("from_status")
+  toStatus          TimetableStatus @map("to_status")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  timetableVersion  TimetableVersion @relation(fields: [timetableVersionId], references: [id], onDelete: Restrict)
+  actor             User             @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([timetableVersionId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("timetable_lifecycle_events")
 }
