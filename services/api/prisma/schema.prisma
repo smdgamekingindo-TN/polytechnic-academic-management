@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SubjectType {
+  THEORY
+  PRACTICAL
+}
+
+model College {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String
+  code      String?    @unique
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  branches      Branch[]
+  academicYears AcademicYear[]
+  students      Student[]
+  teachers  Teacher[]
+
+  @@map("colleges")
+}
+
+model Branch {
+  id        String     @id @default(uuid()) @db.Uuid
+  collegeId String     @db.Uuid @map("college_id")
+  name      String
+  code      String
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  college   College    @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+  sections  Section[]
+  subjects  Subject[]
+
+  @@unique([collegeId, code])
+  @@index([collegeId, name])
+  @@map("branches")
+}
+
+model AcademicYear {
+  id        String     @id @default(uuid()) @db.Uuid
+  collegeId String     @db.Uuid @map("college_id")
+  name      String
+  startsOn  DateTime   @db.Date @map("starts_on")
+  endsOn    DateTime   @db.Date @map("ends_on")
+  createdAt DateTime   @default(now()) @map("created_at")
+  updatedAt DateTime   @updatedAt @map("updated_at")
+  semesters Semester[]
+  enrollments Enrollment[]
+  college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+
+  @@unique([collegeId, name])
+  @@index([collegeId, startsOn, endsOn])
+  @@map("academic_years")
+}
+
+model Semester {
+  id            String       @id @default(uuid()) @db.Uuid
+  academicYearId String      @db.Uuid @map("academic_year_id")
+  number        Int
+  name          String?
+  startsOn      DateTime?    @db.Date @map("starts_on")
+  endsOn        DateTime?    @db.Date @map("ends_on")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  academicYear  AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  sections      Section[]
+
+  @@unique([academicYearId, number])
+  @@map("semesters")
+}
+
+model Section {
+  id             String       @id @default(uuid()) @db.Uuid
+  branchId       String       @db.Uuid @map("branch_id")
+  semesterId     String       @db.Uuid @map("semester_id")
+  yearOfStudy    Int          @map("year_of_study")
+  name           String
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  branch         Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  semester       Semester     @relation(fields: [semesterId], references: [id], onDelete: Restrict)
+  enrollments    Enrollment[]
+  teachingAssignments TeachingAssignment[]
+
+  @@unique([branchId, semesterId, yearOfStudy, name])
+  @@index([semesterId, yearOfStudy])
+  @@map("sections")
+}
+
+model Student {
+  id        String       @id @default(uuid()) @db.Uuid
+  collegeId String       @db.Uuid @map("college_id")
+  pin       String
+  fullName  String       @map("full_name")
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+  enrollments Enrollment[]
+  college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+
+  @@unique([collegeId, pin])
+  @@index([collegeId, fullName])
+  @@map("students")
+}
+
+model Enrollment {
+  id             String   @id @default(uuid()) @db.Uuid
+  studentId      String   @db.Uuid @map("student_id")
+  sectionId      String   @db.Uuid @map("section_id")
+  academicYearId String   @db.Uuid @map("academic_year_id")
+  createdAt      DateTime @default(now()) @map("created_at")
+  student        Student      @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
+  section        Section  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+
+  @@unique([studentId, academicYearId])
+  @@index([sectionId])
+  @@map("enrollments")
+}
+
+model Teacher {
+  id          String   @id @default(uuid()) @db.Uuid
+  collegeId   String   @db.Uuid @map("college_id")
+  teacherCode String   @map("teacher_code")
+  fullName    String   @map("full_name")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  assignments TeachingAssignment[]
+  college     College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+
+  @@unique([collegeId, teacherCode])
+  @@index([collegeId, fullName])
+  @@map("teachers")
+}
+
+model Subject {
+  id         String      @id @default(uuid()) @db.Uuid
+  branchId   String      @db.Uuid @map("branch_id")
+  code       String
+  name       String
+  type       SubjectType
+  createdAt  DateTime    @default(now()) @map("created_at")
+  updatedAt  DateTime    @updatedAt @map("updated_at")
+  branch     Branch      @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  assignments TeachingAssignment[]
+
+  @@unique([branchId, code])
+  @@index([branchId, name])
+  @@map("subjects")
+}
+
+model TeachingAssignment {
+  id        String   @id @default(uuid()) @db.Uuid
+  teacherId String   @db.Uuid @map("teacher_id")
+  subjectId String   @db.Uuid @map("subject_id")
+  sectionId String   @db.Uuid @map("section_id")
+  createdAt DateTime @default(now()) @map("created_at")
+  teacher   Teacher  @relation(fields: [teacherId], references: [id], onDelete: Restrict)
+  subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
+  section   Section  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+
+  @@unique([teacherId, subjectId, sectionId])
+  @@index([sectionId, subjectId])
+  @@map("teaching_assignments")
+}
