@@ -1,6 +1,7 @@
 import express, { type Express } from 'express';
 import helmet from 'helmet';
 import { errorHandler } from './middleware/error-handler.js';
+import { authRouter } from './routes/auth.js';
 
 export type DatabaseHealthCheck = () => Promise<void>;
 
@@ -10,6 +11,8 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(express.json({ limit: '1mb' }));
+
+  app.use('/api/v1/auth', authRouter);
 
   app.get('/api/v1/health/live', (_request, response) => {
     response.status(200).json({ status: 'ok' });
