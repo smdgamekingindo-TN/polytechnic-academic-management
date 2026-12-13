@@ -1,3 +1,4 @@
+import type { Prisma } from '@prisma/client';
 import { prisma } from '../db/prisma.js';
 import type { TimetableScope } from '../timetable-versions/service.js';
 
@@ -29,8 +30,8 @@ function timetableWhere(scope: TimetableScope, timetableId: string) {
   };
 }
 
-export async function validateTimetable(scope: TimetableScope, timetableId: string) {
-  const timetable = await prisma.timetableVersion.findFirst({
+export async function validateTimetable(scope: TimetableScope, timetableId: string, client: Prisma.TransactionClient | typeof prisma = prisma) {
+  const timetable = await client.timetableVersion.findFirst({
     where: timetableWhere(scope, timetableId),
     select: {
       id: true,

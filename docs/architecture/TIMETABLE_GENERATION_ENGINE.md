@@ -21,3 +21,17 @@ The engine returns a complete allocation or a structured failure. It never retur
 This PR establishes and tests the pure allocation engine only. It does not load database records, persist entries, create or mutate timetable versions, or expose a generation endpoint. The API integration must normalize college/branch scoped data, include published teacher/room conflicts, run validation after generation, and replace draft entries atomically before generation can be used by the application.
 
 The current database schema stores room equipment but does not define required equipment on subjects or teaching assignments. The pure engine can enforce equipment only when a caller supplies a requirement list; no college equipment policy is invented here.
+
+
+## Persisted draft generation API
+
+The database integration exposes `POST /api/v1/timetables/:timetableId/generate` for Admin and HOD users.
+
+- The timetable must be an accessible `DRAFT`; published and archived versions are never modified.
+- The service loads the section's teaching assignments and weekly requirements, working days, period slots, active branch/college rooms, enrollment count, and recurring section/teacher/room unavailability.
+- Missing weekly requirements or core schedule configuration stop generation before any draft entries are changed.
+- Published timetable entries in the same college are supplied as existing teacher/room occupancy constraints.
+- The pure engine must return a complete schedule. Its structured failure is returned as a conflict and the current draft remains untouched.
+- Successful output replaces draft entries inside a serializable database transaction. The persisted timetable is then checked with the timetable validation service before the transaction commits. Validation failure rolls the transaction back, preserving the previous draft entries.
+- Successful generation records `generatedAt` while retaining the `DRAFT` status. Lifecycle promotion to `GENERATED` and publication are intentionally handled by the later lifecycle work.
+- Required laboratory selection is enforced from the existing requirement field. Equipment constraints remain unavailable until the domain schema defines an assignment-level required-equipment policy.
