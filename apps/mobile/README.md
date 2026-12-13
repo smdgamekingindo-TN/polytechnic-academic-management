@@ -30,6 +30,12 @@ For a physical Android device, set `PAMS_API_BASE_URL` to the API host reachable
 - Saved registers can be reviewed and corrections submitted with a required reason; the server stores the correction audit history.
 - Access and refresh tokens are held in app memory only. Signing out revokes the refresh session when the server is reachable.
 
-## Current boundaries
+## Local attendance draft foundation
 
-This milestone is online-only. It does not claim durable offline attendance, local database persistence, background synchronization, automatic token refresh, or cached student data. Those require a separately tested secure local store and idempotent sync contract. No attendance percentage or shortage threshold is hardcoded.
+- `AttendanceDraftStore` provides SQLite persistence for a teacher's draft attendance register.
+- Drafts are scoped by authenticated user ID, assignment and attendance date.
+- Pending drafts can be updated without creating duplicate rows.
+- A register marked synced cannot be overwritten through the draft API; later changes must use the server's audited correction workflow.
+- The store never persists access tokens, refresh tokens or passwords.
+
+This is a storage foundation only. The current attendance screen does not yet use the local store. Offline roster/timetable caching, automatic outbox synchronization, retry/idempotency endpoints, conflict review UI and background token refresh remain future work. Do not describe the teacher workflow as fully offline until those pieces are implemented and tested.
