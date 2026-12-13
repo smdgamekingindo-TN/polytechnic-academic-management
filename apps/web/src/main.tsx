@@ -5,6 +5,7 @@ import {
   type AuthSession, type Branch, type Section, type TimetableSummary, type TimetableDetail,
 } from './api';
 import './styles.css';
+import { AttendancePanel } from './AttendancePanel';
 
 const DAY_NAMES: Record<number, string> = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
 const timeLabel = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
@@ -15,7 +16,7 @@ function App(): React.JSX.Element {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [view, setView] = useState<'home' | 'timetable'>('home');
+  const [view, setView] = useState<'home' | 'timetable' | 'attendance'>('home');
   const [branches, setBranches] = useState<Branch[]>([]);
   const [sections, setSections] = useState<Section[]>([]);
   const [versions, setVersions] = useState<TimetableSummary[]>([]);
@@ -97,15 +98,15 @@ function App(): React.JSX.Element {
   return (
     <main className="workspace">
       <header className="topbar"><div className="brand-lockup"><span className="brand-mark small">P</span><div><strong>PAMS</strong><span>College workspace</span></div></div><div className="account-area"><div className="account-copy"><strong>{session.user.fullName}</strong><span>{session.user.role}</span></div><button className="secondary-button" type="button" onClick={handleLogout} disabled={busy}>Sign out</button></div></header>
-      <nav className="workspace-nav" aria-label="Main navigation"><button className={view === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => setView('home')}>Overview</button><button className={view === 'timetable' ? 'nav-item active' : 'nav-item'} onClick={() => setView('timetable')}>Weekly timetable</button></nav>
-      {view === 'home' ? <>
+      <nav className="workspace-nav" aria-label="Main navigation"><button className={view === 'home' ? 'nav-item active' : 'nav-item'} onClick={() => setView('home')}>Overview</button><button className={view === 'timetable' ? 'nav-item active' : 'nav-item'} onClick={() => setView('timetable')}>Weekly timetable</button><button className={view === 'attendance' ? 'nav-item active' : 'nav-item'} onClick={() => setView('attendance')}>Attendance</button></nav>
+      {view === 'attendance' ? <AttendancePanel session={session} branches={branches} /> : view === 'home' ? <>
         <section className="welcome"><p className="eyebrow">YOUR WORKSPACE</p><h1>Welcome, {session.user.fullName.split(' ')[0]}.</h1><p className="intro">You are signed in as {session.user.role.toLowerCase()}. Choose a module to continue.</p></section>
         <section className="module-grid" aria-label="PAMS modules">
           <article className="module-card"><span>01</span><h2>College setup</h2><p>Branches, semesters, sections, students and staff.</p><small>Management module</small></article>
           <button className="module-card module-action" onClick={() => setView('timetable')}><span>02</span><h2>Timetable</h2><p>View complete weekly theory and practical schedules.</p><small>Open weekly timetable →</small></button>
           <article className="module-card"><span>03</span><h2>Question papers</h2><p>Prepare papers and review Course Outcome mapping.</p><small>Planned module</small></article>
           <article className="module-card"><span>04</span><h2>Marks</h2><p>Manage examination marks and approved calculations.</p><small>Planned module</small></article>
-          <article className="module-card"><span>05</span><h2>Attendance</h2><p>Review class attendance and authorized corrections.</p><small>Planned module</small></article>
+          <button className="module-card module-action" onClick={() => setView('attendance')}><span>05</span><h2>Attendance</h2><p>Record class attendance and review authorized corrections.</p><small>Open attendance →</small></button>
           <article className="module-card"><span>06</span><h2>Reports</h2><p>Explore academic, attendance, marks and CO reports.</p><small>Planned module</small></article>
         </section>
       </> : <>
