@@ -147,6 +147,7 @@ model Teacher {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   assignments TeachingAssignment[]
+  unavailability TimetableUnavailability[]
   user        User?
   college     College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
@@ -181,7 +182,6 @@ model TeachingAssignment {
   subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
   section   Section  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   timetableRequirement TimetableRequirement?
-  unavailability TimetableUnavailability[]
 
   @@unique([teacherId, subjectId, sectionId])
   @@index([sectionId, subjectId])
