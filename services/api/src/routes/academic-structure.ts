@@ -2,7 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   createAcademicYear, createSection, createSemester, deleteAcademicYear, deleteSection, deleteSemester,
-  getAcademicYear, listAcademicYears, listSections, listSemesters, updateAcademicYear, updateSection, updateSemester,
+  getAcademicYear, getSemester, listAcademicYears, listSections, listSemesters, updateAcademicYear, updateSection, updateSemester,
 } from '../academic-structure/service.js';
 import { authenticate, requireRoles } from '../middleware/authentication.js';
 import { validateBody } from '../middleware/validation.js';
@@ -154,6 +154,17 @@ router.post('/academic-years/:academicYearId/semesters', requireRoles('ADMIN'), 
 });
 
 router.patch('/semesters/:semesterId', requireRoles('ADMIN'), validateBody(updateSemesterSchema), async (request, response) => {
+  const existing = await getSemester(request.auth!.collegeId, request.params.semesterId!);
+  if (!existing) {
+    response.status(404).json({ error: { code: 'SEMESTER_NOT_FOUND', message: 'The semester was not found.' } });
+    return;
+  }
+  const startsOn = request.body.startsOn !== undefined ? request.body.startsOn : existing.startsOn?.toISOString().slice(0, 10) ?? null;
+  const endsOn = request.body.endsOn !== undefined ? request.body.endsOn : existing.endsOn?.toISOString().slice(0, 10) ?? null;
+  if (startsOn !== null && endsOn !== null && !dateRangeValid(startsOn, endsOn)) {
+    response.status(400).json({ error: { code: 'INVALID_DATE_RANGE', message: 'Semester dates must be valid and end on or after the start date.' } });
+    return;
+  }
   try {
     const semester = await updateSemester({ ...request.body, collegeId: request.auth!.collegeId, semesterId: request.params.semesterId! });
     if (!semester) {
