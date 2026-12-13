@@ -2,7 +2,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pams_mobile/main.dart';
 
 void main() {
-  testWidgets('PAMS home screen shows the core academic modules', (tester) async {
+  testWidgets('PAMS home screen shows the core academic modules', (
+    tester,
+  ) async {
     await tester.pumpWidget(const PamsApp());
 
     expect(find.text('PAMS'), findsOneWidget);
