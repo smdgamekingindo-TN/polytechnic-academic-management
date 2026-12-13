@@ -65,15 +65,48 @@ export async function getAttendanceSession(input: {
   });
 }
 
+function matchesIdempotentAttendance(existing: {
+  createdById: string; teachingAssignmentId: string; attendanceDate: Date;
+  records: Array<{ studentId: string; status: Status }>;
+}, input: { userId: string; teachingAssignmentId: string; attendanceDate: string; records: Array<{ studentId: string; status: Status }> }) {
+  const date = existing.attendanceDate.toISOString().slice(0, 10);
+  const sortRecords = (records: Array<{ studentId: string; status: Status }>) =>
+    [...records].sort((a, b) => a.studentId.localeCompare(b.studentId));
+  return existing.createdById === input.userId &&
+    existing.teachingAssignmentId === input.teachingAssignmentId &&
+    date === input.attendanceDate &&
+    JSON.stringify(sortRecords(existing.records)) === JSON.stringify(sortRecords(input.records));
+}
+
+async function findIdempotentAttendance(clientRequestId: string) {
+  return prisma.attendanceSession.findUnique({
+    where: { clientRequestId },
+    select: {
+      id: true, createdById: true, teachingAssignmentId: true, attendanceDate: true,
+      records: { select: { studentId: true, status: true } },
+    },
+  });
+}
+
 export async function createAttendanceSession(input: {
   collegeId: string; userId: string; role: Role; branchIds: string[]; teacherId?: string | null;
   teachingAssignmentId: string; attendanceDate: string; records: Array<{ studentId: string; status: Status }>;
+  clientRequestId?: string;
 }) {
   const assignment = await prisma.teachingAssignment.findFirst({
     where: { id: input.teachingAssignmentId, ...scopeWhere(input) },
     select: { id: true, sectionId: true },
   });
   if (!assignment) return { kind: 'NOT_FOUND' as const };
+
+  if (input.clientRequestId) {
+    const existing = await findIdempotentAttendance(input.clientRequestId);
+    if (existing) {
+      return matchesIdempotentAttendance(existing, input)
+        ? { kind: 'REPLAYED' as const, sessionId: existing.id }
+        : { kind: 'IDEMPOTENCY_CONFLICT' as const };
+    }
+  }
 
   const studentIds = input.records.map((record) => record.studentId);
   if (new Set(studentIds).size !== studentIds.length) return { kind: 'DUPLICATE_STUDENTS' as const };
@@ -83,19 +116,34 @@ export async function createAttendanceSession(input: {
   });
   if (enrolled.length !== studentIds.length) return { kind: 'STUDENT_OUTSIDE_SECTION' as const };
 
-  const session = await prisma.$transaction(async (tx) => {
-    const created = await tx.attendanceSession.create({
-      data: {
-        teachingAssignmentId: assignment.id,
-        attendanceDate: new Date(input.attendanceDate),
-        createdById: input.userId,
-        records: { create: input.records.map((record) => ({ studentId: record.studentId, status: record.status })) },
-      },
-      select: { id: true },
+  try {
+    const session = await prisma.$transaction(async (tx) => {
+      const created = await tx.attendanceSession.create({
+        data: {
+          ...(input.clientRequestId ? { clientRequestId: input.clientRequestId } : {}),
+          teachingAssignmentId: assignment.id,
+          attendanceDate: new Date(input.attendanceDate),
+          createdById: input.userId,
+          records: { create: input.records.map((record) => ({ studentId: record.studentId, status: record.status })) },
+        },
+        select: { id: true },
+      });
+      return created;
     });
-    return created;
-  });
-  return { kind: 'CREATED' as const, sessionId: session.id };
+    return { kind: 'CREATED' as const, sessionId: session.id };
+  } catch (error) {
+    // Two concurrent retries can both miss the initial lookup. The unique key
+    // makes the second insert lose safely; resolve it to the original session.
+    if (input.clientRequestId && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      const existing = await findIdempotentAttendance(input.clientRequestId);
+      if (existing) {
+        return matchesIdempotentAttendance(existing, input)
+          ? { kind: 'REPLAYED' as const, sessionId: existing.id }
+          : { kind: 'IDEMPOTENCY_CONFLICT' as const };
+      }
+    }
+    throw error;
+  }
 }
 
 export async function correctAttendanceRecord(input: {

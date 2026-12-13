@@ -44,4 +44,6 @@ For a physical Android device, set `PAMS_API_BASE_URL` to the API host reachable
 - Saved attendance sessions are not cached. Creating/submitting attendance still requires a working API connection.
 - Access tokens, refresh tokens and passwords are never written to the local database.
 
-This is not yet a fully offline synchronization system. Automatic background sync, a durable retry outbox, server idempotency keys, conflict review and background token refresh remain future work.
+Attendance submission uses a durable SQLite outbox. Each queued register keeps a stable request ID across retries, and the API stores that ID uniquely so a timeout followed by a retry returns the original attendance session instead of creating a duplicate. The request key is bound to the submitting teacher, assignment, date and exact student/status payload; reusing it for different content is rejected.
+
+Queued submissions are retried when the teacher workspace loads, when the user refreshes, or when they tap **Sync now**. Network/server failures remain queued. Authorization failures remain queued until the teacher signs in with a valid session. Permanent validation or idempotency conflicts are marked blocked and are not retried automatically. The app does not run a background sync worker while closed, and blocked conflict resolution remains a manual follow-up workflow.

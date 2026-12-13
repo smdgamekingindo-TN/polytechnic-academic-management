@@ -36,13 +36,37 @@ describe('manual attendance routes', () => {
     service.createAttendanceSession.mockResolvedValue({ kind: 'CREATED', sessionId: 'session-a' });
     const response = await request(app()).post('/api/v1/attendance-sessions').send({
       teachingAssignmentId: assignmentId, attendanceDate: '2026-12-13',
+      clientRequestId: '00000000-0000-4000-8000-000000000099',
       records: [{ studentId, status: 'PRESENT' }],
     });
     expect(response.status).toBe(201);
+    expect(service.createAttendanceSession).toHaveBeenCalledWith(expect.objectContaining({ clientRequestId: '00000000-0000-4000-8000-000000000099' }));
     expect(response.body.sessionId).toBe('session-a');
     expect(service.createAttendanceSession).toHaveBeenCalledWith(expect.objectContaining({
       userId: '00000000-0000-4000-8000-000000000010', collegeId: auth.collegeId, teacherId: auth.teacherId,
     }));
+  });
+
+  it('returns the original session for an idempotent replay', async () => {
+    service.createAttendanceSession.mockResolvedValue({ kind: 'REPLAYED', sessionId: 'session-original' });
+    const response = await request(app()).post('/api/v1/attendance-sessions').send({
+      teachingAssignmentId: assignmentId, attendanceDate: '2026-12-13',
+      clientRequestId: '00000000-0000-4000-8000-000000000099',
+      records: [{ studentId, status: 'PRESENT' }],
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ sessionId: 'session-original', replayed: true });
+  });
+
+  it('rejects reuse of an idempotency key with a different register', async () => {
+    service.createAttendanceSession.mockResolvedValue({ kind: 'IDEMPOTENCY_CONFLICT' });
+    const response = await request(app()).post('/api/v1/attendance-sessions').send({
+      teachingAssignmentId: assignmentId, attendanceDate: '2026-12-13',
+      clientRequestId: '00000000-0000-4000-8000-000000000099',
+      records: [{ studentId, status: 'PRESENT' }],
+    });
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('ATTENDANCE_IDEMPOTENCY_CONFLICT');
   });
 
   it('rejects invalid dates and empty attendance registers', async () => {

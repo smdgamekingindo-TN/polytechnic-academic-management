@@ -27,7 +27,7 @@ class AttendanceDraftStore {
     final db = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE attendance_drafts (
@@ -48,16 +48,41 @@ class AttendanceDraftStore {
             'ON attendance_drafts(user_id, status)',
           );
           await _createOfflineCacheTables(db);
+          await _createOutboxTable(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
             await _createOfflineCacheTables(db);
+          }
+          if (oldVersion < 3) {
+            await _createOutboxTable(db);
           }
         },
       ),
     );
     _database = db;
     return db;
+  }
+
+  Future<void> _createOutboxTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE attendance_outbox (
+        draft_id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        idempotency_key TEXT NOT NULL UNIQUE,
+        assignment_id TEXT NOT NULL,
+        attendance_date TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        state TEXT NOT NULL CHECK(state IN ('queued', 'blocked', 'synced')),
+        attempt_count INTEGER NOT NULL DEFAULT 0,
+        last_attempt_at TEXT,
+        last_error TEXT,
+        server_session_id TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      )
+    ''');
+    await db.execute('CREATE INDEX attendance_outbox_user_state ON attendance_outbox(user_id, state)');
   }
 
   /// Insert a draft or update the existing pending draft for the same
@@ -132,23 +157,154 @@ class AttendanceDraftStore {
     }).toList();
   }
 
+  /// Persists the exact register payload and queues it for a safe retry.
+  /// Once an attempt has started, its payload is immutable because the server
+  /// binds the idempotency key to that exact request.
+  Future<String> enqueueDraftForSubmission({
+    required String id,
+    required String userId,
+    required String assignmentId,
+    required String attendanceDate,
+    required List<Map<String, dynamic>> records,
+  }) async {
+    final db = await database;
+    final now = DateTime.now().toUtc().toIso8601String();
+    final payload = jsonEncode(records);
+    return db.transaction((transaction) async {
+      final existingDraft = await transaction.query(
+        'attendance_drafts',
+        columns: ['id', 'status'],
+        where: 'user_id = ? AND assignment_id = ? AND attendance_date = ?',
+        whereArgs: [userId, assignmentId, attendanceDate],
+        limit: 1,
+      );
+      late final String draftId;
+      if (existingDraft.isNotEmpty) {
+        final row = existingDraft.single;
+        if (row['status'] == 'synced') {
+          throw StateError('This attendance register is already synced. Use the correction workflow.');
+        }
+        draftId = row['id']! as String;
+        await transaction.update('attendance_drafts', {
+          'records_json': payload,
+          'updated_at': now,
+        }, where: 'id = ? AND user_id = ? AND status = ?', whereArgs: [draftId, userId, 'pending']);
+      } else {
+        draftId = id;
+        await transaction.insert('attendance_drafts', {
+          'id': draftId,
+          'user_id': userId,
+          'assignment_id': assignmentId,
+          'attendance_date': attendanceDate,
+          'records_json': payload,
+          'status': 'pending',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+
+      final queued = await transaction.query('attendance_outbox', where: 'draft_id = ?', whereArgs: [draftId], limit: 1);
+      if (queued.isNotEmpty) {
+        final row = queued.single;
+        if ((row['attempt_count']! as int) > 0 && row['payload_json'] != payload) {
+          throw StateError('This register has already been submitted for synchronization. Its contents are locked until the server result is resolved.');
+        }
+        if (row['state'] == 'synced') {
+          throw StateError('This attendance register has already been synced.');
+        }
+        await transaction.update('attendance_outbox', {
+          'payload_json': payload,
+          'state': 'queued',
+          'last_error': null,
+          'updated_at': now,
+        }, where: 'draft_id = ?', whereArgs: [draftId]);
+      } else {
+        await transaction.insert('attendance_outbox', {
+          'draft_id': draftId,
+          'user_id': userId,
+          'idempotency_key': draftId,
+          'assignment_id': assignmentId,
+          'attendance_date': attendanceDate,
+          'payload_json': payload,
+          'state': 'queued',
+          'created_at': now,
+          'updated_at': now,
+        });
+      }
+      return draftId;
+    });
+  }
+
+  Future<List<Map<String, dynamic>>> queuedOutboxForUser(String userId) async {
+    final rows = await (await database).query(
+      'attendance_outbox',
+      where: 'user_id = ? AND state = ?',
+      whereArgs: [userId, 'queued'],
+      orderBy: 'created_at ASC',
+    );
+    return rows.map((row) => {
+      ...row,
+      'records': (jsonDecode(row['payload_json']! as String) as List).cast<Map<String, dynamic>>(),
+    }).toList();
+  }
+
+  Future<int> pendingOutboxCount(String userId) async {
+    return (await (await database).rawQuery(
+      'SELECT COUNT(*) AS count FROM attendance_outbox WHERE user_id = ? AND state = ?',
+      [userId, 'queued'],
+    )).single['count']! as int;
+  }
+
+  Future<int> blockedOutboxCount(String userId) async {
+    return (await (await database).rawQuery(
+      'SELECT COUNT(*) AS count FROM attendance_outbox WHERE user_id = ? AND state = ?',
+      [userId, 'blocked'],
+    )).single['count']! as int;
+  }
+
+  Future<void> startOutboxAttempt({required String draftId, required String userId}) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await (await database).rawUpdate(
+      'UPDATE attendance_outbox SET attempt_count = attempt_count + 1, last_attempt_at = ?, last_error = NULL, updated_at = ? WHERE draft_id = ? AND user_id = ? AND state = ?',
+      [now, now, draftId, userId, 'queued'],
+    );
+  }
+
+  Future<void> recordOutboxFailure({
+    required String draftId,
+    required String userId,
+    required String error,
+    bool blocked = false,
+  }) async {
+    await (await database).update('attendance_outbox', {
+      'last_error': error,
+      'state': blocked ? 'blocked' : 'queued',
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }, where: 'draft_id = ? AND user_id = ? AND state = ?', whereArgs: [draftId, userId, 'queued']);
+  }
+
   /// Returns false when the draft is not pending or does not belong to user.
   Future<bool> markSynced({
     required String id,
     required String userId,
     required String serverSessionId,
   }) async {
-    final changed = await (await database).update(
-      'attendance_drafts',
-      {
-        'status': 'synced',
-        'server_session_id': serverSessionId,
-        'updated_at': DateTime.now().toUtc().toIso8601String(),
-      },
-      where: 'id = ? AND user_id = ? AND status = ?',
-      whereArgs: [id, userId, 'pending'],
-    );
-    return changed == 1;
+    final db = await database;
+    return db.transaction((transaction) async {
+      final now = DateTime.now().toUtc().toIso8601String();
+      final changed = await transaction.update(
+        'attendance_drafts',
+        {'status': 'synced', 'server_session_id': serverSessionId, 'updated_at': now},
+        where: 'id = ? AND user_id = ? AND status = ?',
+        whereArgs: [id, userId, 'pending'],
+      );
+      if (changed == 1) {
+        await transaction.update('attendance_outbox', {
+          'state': 'synced', 'server_session_id': serverSessionId, 'last_error': null, 'updated_at': now,
+        }, where: 'draft_id = ? AND user_id = ?', whereArgs: [id, userId]);
+      }
+      return changed == 1;
+    });
   }
 
 
