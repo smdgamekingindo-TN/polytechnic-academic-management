@@ -22,6 +22,18 @@ enum PeriodSlotType {
   BREAK
 }
 
+enum TimetableStatus {
+  DRAFT
+  GENERATED
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TimetableSessionType {
+  THEORY
+  PRACTICAL
+}
+
 model College {
   id        String     @id @default(uuid()) @db.Uuid
   name      String
@@ -103,6 +115,7 @@ model Section {
   enrollments    Enrollment[]
   teachingAssignments TeachingAssignment[]
   unavailability TimetableUnavailability[]
+  timetables TimetableVersion[]
 
   @@unique([branchId, semesterId, yearOfStudy, name])
   @@index([semesterId, yearOfStudy])
@@ -182,6 +195,7 @@ model TeachingAssignment {
   subject   Subject  @relation(fields: [subjectId], references: [id], onDelete: Restrict)
   section   Section  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
   timetableRequirement TimetableRequirement?
+  timetableEntries TimetableEntry[]
 
   @@unique([teacherId, subjectId, sectionId])
   @@index([sectionId, subjectId])
@@ -209,6 +223,8 @@ model User {
   teacher      Teacher?           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   branchAccess UserBranchAccess[]
   sessions     RefreshSession[]
+  timetablesCreated TimetableVersion[] @relation("TimetableCreatedBy")
+  timetablesPublished TimetableVersion[] @relation("TimetablePublishedBy")
 
   @@index([collegeId, role])
   @@map("users")
@@ -257,6 +273,7 @@ model Room {
   branch      Branch?  @relation(fields: [branchId], references: [id], onDelete: Restrict)
   timetableRequirements TimetableRequirement[]
   unavailability TimetableUnavailability[]
+  timetableEntries TimetableEntry[]
 
   @@unique([collegeId, code])
   @@index([collegeId, type, isActive])
@@ -303,6 +320,8 @@ model PeriodSlot {
 
   @@unique([collegeId, sequence])
   @@index([collegeId, type])
+  timetableEntries TimetableEntry[]
+
   @@map("period_slots")
 }
 
@@ -326,4 +345,48 @@ model TimetableUnavailability {
   @@index([roomId, dayOfWeek])
   @@index([sectionId, dayOfWeek])
   @@map("timetable_unavailability")
+}
+
+
+model TimetableVersion {
+  id                String          @id @default(uuid()) @db.Uuid
+  sectionId         String          @db.Uuid @map("section_id")
+  version           Int
+  status            TimetableStatus @default(DRAFT)
+  name              String?         @db.VarChar(120)
+  createdById       String?         @db.Uuid @map("created_by_id")
+  publishedById     String?         @db.Uuid @map("published_by_id")
+  generatedAt       DateTime?       @map("generated_at")
+  publishedAt       DateTime?       @map("published_at")
+  createdAt         DateTime        @default(now()) @map("created_at")
+  updatedAt         DateTime        @updatedAt @map("updated_at")
+  section           Section         @relation(fields: [sectionId], references: [id], onDelete: Restrict)
+  createdBy         User?           @relation("TimetableCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  publishedBy       User?           @relation("TimetablePublishedBy", fields: [publishedById], references: [id], onDelete: SetNull)
+  entries           TimetableEntry[]
+
+  @@unique([sectionId, version])
+  @@index([sectionId, status])
+  @@map("timetable_versions")
+}
+
+model TimetableEntry {
+  id                    String                @id @default(uuid()) @db.Uuid
+  timetableVersionId    String                @db.Uuid @map("timetable_version_id")
+  dayOfWeek             Int                   @map("day_of_week")
+  periodSlotId          String                @db.Uuid @map("period_slot_id")
+  teachingAssignmentId  String                @db.Uuid @map("teaching_assignment_id")
+  roomId                String                @db.Uuid @map("room_id")
+  sessionType           TimetableSessionType  @map("session_type")
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime              @updatedAt @map("updated_at")
+  timetableVersion      TimetableVersion      @relation(fields: [timetableVersionId], references: [id], onDelete: Cascade)
+  periodSlot            PeriodSlot            @relation(fields: [periodSlotId], references: [id], onDelete: Restrict)
+  teachingAssignment    TeachingAssignment    @relation(fields: [teachingAssignmentId], references: [id], onDelete: Restrict)
+  room                  Room                  @relation(fields: [roomId], references: [id], onDelete: Restrict)
+
+  @@unique([timetableVersionId, dayOfWeek, periodSlotId])
+  @@index([teachingAssignmentId, dayOfWeek])
+  @@index([roomId, dayOfWeek])
+  @@map("timetable_entries")
 }
