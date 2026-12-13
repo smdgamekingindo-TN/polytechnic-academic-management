@@ -31,7 +31,9 @@ void main() {
 }
 
 class PamsApp extends StatelessWidget {
-  const PamsApp({super.key});
+  const PamsApp({super.key, this.sessionStore});
+  final AuthSessionStore? sessionStore;
+
   @override
   Widget build(BuildContext context) => MaterialApp(
         title: 'PAMS',
@@ -43,7 +45,7 @@ class PamsApp extends StatelessWidget {
           inputDecorationTheme:
               const InputDecorationTheme(border: OutlineInputBorder()),
         ),
-        home: const PamsHomePage(),
+        home: PamsHomePage(sessionStore: sessionStore ?? AuthSessionStore()),
       );
 }
 
@@ -187,6 +189,9 @@ class _PamsHomePageState extends State<PamsHomePage> {
           } else {
             _restoreError = 'Could not refresh your session. Check your connection and sign in again.';
           }
+          return;
+        } catch (_) {
+          _restoreError = 'Could not refresh your session. Check your connection and sign in again.';
           return;
         }
       }
