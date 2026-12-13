@@ -39,6 +39,11 @@ enum AttendanceStatus {
   ABSENT
 }
 
+enum AssessmentStatus {
+  DRAFT
+  FINALIZED
+}
+
 model College {
   id        String     @id @default(uuid()) @db.Uuid
   name      String
@@ -137,6 +142,7 @@ model Student {
   enrollments Enrollment[]
   college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   attendanceRecords AttendanceRecord[]
+  markEntries MarkEntry[]
 
   @@unique([collegeId, pin])
   @@index([collegeId, fullName])
@@ -203,6 +209,7 @@ model TeachingAssignment {
   timetableRequirement TimetableRequirement?
   timetableEntries TimetableEntry[]
   attendanceSessions AttendanceSession[]
+  assessments Assessment[]
 
   @@unique([teacherId, subjectId, sectionId])
   @@index([sectionId, subjectId])
@@ -235,6 +242,8 @@ model User {
   timetableLifecycleEvents TimetableLifecycleEvent[]
   attendanceSessionsCreated AttendanceSession[] @relation("AttendanceSessionCreatedBy")
   attendanceCorrections AttendanceCorrection[]
+  assessmentsCreated Assessment[]
+  markCorrections MarkCorrection[]
 
   @@index([collegeId, role])
   @@map("users")
@@ -464,4 +473,57 @@ model AttendanceCorrection {
   @@index([attendanceRecordId, createdAt])
   @@index([actorId, createdAt])
   @@map("attendance_corrections")
+}
+
+
+model Assessment {
+  id                   String           @id @default(uuid()) @db.Uuid
+  teachingAssignmentId String           @db.Uuid @map("teaching_assignment_id")
+  title                String           @db.VarChar(120)
+  category             String           @db.VarChar(80)
+  maxMarks             Decimal          @db.Decimal(8, 2) @map("max_marks")
+  assessmentDate       DateTime?        @db.Date @map("assessment_date")
+  status               AssessmentStatus @default(DRAFT)
+  createdById          String           @db.Uuid @map("created_by_id")
+  finalizedAt          DateTime?        @map("finalized_at")
+  createdAt            DateTime         @default(now()) @map("created_at")
+  updatedAt            DateTime         @updatedAt @map("updated_at")
+  teachingAssignment   TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Restrict)
+  createdBy            User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  entries              MarkEntry[]
+
+  @@index([teachingAssignmentId, createdAt])
+  @@map("assessments")
+}
+
+model MarkEntry {
+  id           String     @id @default(uuid()) @db.Uuid
+  assessmentId String     @db.Uuid @map("assessment_id")
+  studentId    String     @db.Uuid @map("student_id")
+  marks        Decimal    @db.Decimal(8, 2)
+  createdAt    DateTime   @default(now()) @map("created_at")
+  updatedAt    DateTime   @updatedAt @map("updated_at")
+  assessment   Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  student      Student    @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  corrections  MarkCorrection[]
+
+  @@unique([assessmentId, studentId])
+  @@index([studentId, assessmentId])
+  @@map("mark_entries")
+}
+
+model MarkCorrection {
+  id          String    @id @default(uuid()) @db.Uuid
+  markEntryId String    @db.Uuid @map("mark_entry_id")
+  actorId     String    @db.Uuid @map("actor_id")
+  previousMarks Decimal @db.Decimal(8, 2) @map("previous_marks")
+  newMarks    Decimal   @db.Decimal(8, 2) @map("new_marks")
+  reason      String    @db.VarChar(500)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  markEntry   MarkEntry @relation(fields: [markEntryId], references: [id], onDelete: Restrict)
+  actor       User      @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([markEntryId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("mark_corrections")
 }
