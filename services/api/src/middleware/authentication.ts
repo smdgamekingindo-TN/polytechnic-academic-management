@@ -64,7 +64,7 @@ export function requireBranchAccess(branchIdFromRequest: (request: Express.Reque
       response.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'Authentication is required.' } });
       return;
     }
-    if (auth.role === 'ADMIN' || (branchId && auth.role === 'HOD' && auth.branchIds.includes(branchId))) {
+    if (branchId && auth.branchIds.includes(branchId)) {
       next();
       return;
     }
