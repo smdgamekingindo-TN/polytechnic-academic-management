@@ -105,13 +105,14 @@ class PamsApi {
       (await _request('/attendance-sessions/$id', token: token))['session']
           as Map<String, dynamic>;
   Future<String> createSession(String token, String assignmentId, String date,
-          List<Map<String, dynamic>> records) async =>
+          List<Map<String, dynamic>> records, {required String clientRequestId}) async =>
       (await _request('/attendance-sessions',
           token: token,
           method: 'POST',
           body: {
             'teachingAssignmentId': assignmentId,
             'attendanceDate': date,
+            'clientRequestId': clientRequestId,
             'records': records,
           }))['sessionId'] as String;
   Future<void> correctRecord(
@@ -315,6 +316,9 @@ class _AttendanceHomeState extends State<AttendanceHome> {
   String _date = _today();
   bool _loading = true;
   bool _saving = false;
+  bool _syncingOutbox = false;
+  int _queuedSyncCount = 0;
+  int _blockedSyncCount = 0;
   String? _error;
   String? _notice;
   static String _today() => DateTime.now().toIso8601String().substring(0, 10);
@@ -378,6 +382,8 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       });
     }
     if (_assignmentId != null) await _loadSelected();
+    await _refreshOutboxCounts();
+    await _syncPendingOutbox();
     if (_assignments.isEmpty && mounted && _error == null) {
       setState(() => _error = 'No teaching assignments are available for this account.');
     }
@@ -465,6 +471,78 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     });
     await _restoreDraft();
     if (mounted) setState(() => _loading = false);
+  }
+
+  Future<void> _refreshOutboxCounts() async {
+    final userId = widget.user['id'] as String?;
+    if (userId == null) return;
+    final queued = await _draftStore.pendingOutboxCount(userId);
+    final blocked = await _draftStore.blockedOutboxCount(userId);
+    if (mounted) {
+      setState(() {
+        _queuedSyncCount = queued;
+        _blockedSyncCount = blocked;
+      });
+    }
+  }
+
+  Future<int> _syncPendingOutbox() async {
+    final userId = widget.user['id'] as String?;
+    if (userId == null || _syncingOutbox) return 0;
+    final queued = await _draftStore.queuedOutboxForUser(userId);
+    if (queued.isEmpty) {
+      await _refreshOutboxCounts();
+      return 0;
+    }
+    if (mounted) setState(() => _syncingOutbox = true);
+    var synced = 0;
+    String? retryError;
+    try {
+      for (final item in queued) {
+        final draftId = item['draft_id'] as String;
+        await _draftStore.startOutboxAttempt(draftId: draftId, userId: userId);
+        try {
+          final sessionId = await widget.api.createSession(
+            widget.token,
+            item['assignment_id'] as String,
+            item['attendance_date'] as String,
+            (item['records'] as List).cast<Map<String, dynamic>>(),
+            clientRequestId: item['idempotency_key'] as String,
+          );
+          final marked = await _draftStore.markSynced(
+            id: draftId,
+            userId: userId,
+            serverSessionId: sessionId,
+          );
+          if (marked) synced++;
+        } catch (error) {
+          final blocked = error is ApiException &&
+              [400, 404, 409, 422].contains(error.statusCode);
+          await _draftStore.recordOutboxFailure(
+            draftId: draftId,
+            userId: userId,
+            error: _message(error),
+            blocked: blocked,
+          );
+          if (!blocked) {
+            retryError = _message(error);
+            break;
+          }
+        }
+      }
+      await _refreshOutboxCounts();
+      if (synced > 0 && mounted) {
+        setState(() => _notice = '$synced attendance register(s) synchronized.');
+        await _loadSelected();
+      } else if (retryError != null && mounted) {
+        setState(() => _notice = 'Saved locally. Sync will retry when the connection is available. $retryError');
+      } else if (_blockedSyncCount > 0 && mounted) {
+        setState(() => _notice = '$_blockedSyncCount register(s) need attention and were not retried automatically.');
+      }
+      return synced;
+    } finally {
+      if (mounted) setState(() => _syncingOutbox = false);
+    }
   }
 
   static String _formatCacheTime(DateTime value) {
@@ -575,25 +653,19 @@ class _AttendanceHomeState extends State<AttendanceHome> {
           .map((s) =>
               {'studentId': s['id'], 'status': _marks[s['id']] ?? 'PRESENT'})
           .toList();
-      final id = await widget.api.createSession(
-          widget.token, assignment['id'] as String, _date, records);
       final userId = widget.user['id'] as String?;
-      if (userId != null) {
-        final drafts = await _draftStore.draftsForUser(userId);
-        for (final draft in drafts.where((item) =>
-            item['assignment_id'] == assignment['id'] &&
-            item['attendance_date'] == _date &&
-            item['status'] == 'pending')) {
-          await _draftStore.markSynced(
-            id: draft['id'] as String,
-            userId: userId,
-            serverSessionId: id,
-          );
-        }
-      }
-      await _loadSelected();
-      if (mounted) {
-        setState(() => _notice = 'Attendance saved · ${id.substring(0, 8)}');
+      if (userId == null) throw StateError('The signed-in teacher account is missing its user ID.');
+      await _draftStore.enqueueDraftForSubmission(
+        id: _uuid.v4(),
+        userId: userId,
+        assignmentId: assignment['id'] as String,
+        attendanceDate: _date,
+        records: records,
+      );
+      await _refreshOutboxCounts();
+      final synced = await _syncPendingOutbox();
+      if (synced == 0 && mounted && _queuedSyncCount > 0) {
+        setState(() => _notice = 'Attendance is safely queued on this device and will retry when you refresh or submit again.');
       }
     } catch (e) {
       if (mounted) setState(() => _error = _message(e));
@@ -649,6 +721,20 @@ class _AttendanceHomeState extends State<AttendanceHome> {
               if (_error != null) _MessageCard(text: _error!, isError: true),
               if (_notice != null) _MessageCard(text: _notice!),
               if (_rosterNotice != null) _MessageCard(text: _rosterNotice!),
+              if (_queuedSyncCount > 0 || _blockedSyncCount > 0)
+                Card(
+                  child: ListTile(
+                    leading: Icon(_blockedSyncCount > 0 ? Icons.warning_amber_rounded : Icons.cloud_sync_outlined),
+                    title: Text('Attendance sync · $_queuedSyncCount queued · $_blockedSyncCount blocked'),
+                    subtitle: const Text('Queued registers are stored locally and use the same request key on every retry.'),
+                    trailing: _queuedSyncCount > 0
+                        ? OutlinedButton(
+                            onPressed: _syncingOutbox ? null : _syncPendingOutbox,
+                            child: Text(_syncingOutbox ? 'Syncing…' : 'Sync now'),
+                          )
+                        : null,
+                  ),
+                ),
               if (_loading && _assignments.isEmpty)
                 const Center(
                     child: Padding(
@@ -815,7 +901,7 @@ class _AttendanceHomeState extends State<AttendanceHome> {
               const SizedBox(height: 28),
               const _MessageCard(
                 text:
-                    'Previously authorized assignments and class rosters are cached on this device for offline viewing and draft recovery. Cached rosters may be outdated. Submitting attendance still requires an internet connection; automatic background sync is not enabled.',
+                    'Previously authorized assignments and rosters are cached for offline viewing. Submitted registers are stored in a durable local outbox and retried when the app loads, refreshes, or you tap Sync now. Background sync is not enabled.',
               ),
             ],
           )),
