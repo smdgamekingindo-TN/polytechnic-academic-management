@@ -1,8 +1,15 @@
 // Flutter 3.50 temporarily deprecates the stable Material library during its
 // package transition. Keep the supported Flutter SDK widgets until the
 // replacement package is stable and compatible with this application.
+import 'dart:convert';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+
+const apiBaseUrl = String.fromEnvironment(
+  'PAMS_API_BASE_URL',
+  defaultValue: 'http://10.0.2.2:4000/api/v1',
+);
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -11,138 +18,748 @@ void main() {
 
 class PamsApp extends StatelessWidget {
   const PamsApp({super.key});
-
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'PAMS',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF4F46E5),
-          brightness: Brightness.light,
+  Widget build(BuildContext context) => MaterialApp(
+        title: 'PAMS',
+        debugShowCheckedModeBanner: false,
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF4F46E5)),
+          scaffoldBackgroundColor: const Color(0xFFF7F8FC),
+          inputDecorationTheme:
+              const InputDecorationTheme(border: OutlineInputBorder()),
         ),
-        scaffoldBackgroundColor: const Color(0xFFF7F8FC),
-      ),
-      home: const PamsHomePage(),
-    );
-  }
+        home: const PamsHomePage(),
+      );
 }
 
-class PamsHomePage extends StatelessWidget {
+class PamsApi {
+  PamsApi({http.Client? client, this.baseUrl = apiBaseUrl})
+      : _client = client ?? http.Client();
+  final http.Client _client;
+  final String baseUrl;
+
+  Future<Map<String, dynamic>> _request(String path,
+      {String? token,
+      String method = 'GET',
+      Map<String, dynamic>? body}) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (token != null) headers['Authorization'] = 'Bearer $token';
+    final request = http.Request(method, uri)..headers.addAll(headers);
+    if (body != null) request.body = jsonEncode(body);
+    final streamed = await _client.send(request);
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Request failed (${response.statusCode}).';
+      try {
+        message = (jsonDecode(response.body) as Map<String, dynamic>)['error']
+                ?['message'] as String? ??
+            message;
+      } catch (_) {}
+      throw Exception(message);
+    }
+    if (response.body.isEmpty) return <String, dynamic>{};
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> signIn(String email, String password) =>
+      _request('/auth/login',
+          method: 'POST', body: {'email': email, 'password': password});
+  Future<void> signOut(String refreshToken) async {
+    await _request('/auth/logout',
+        method: 'POST', body: {'refreshToken': refreshToken});
+  }
+
+  Future<List<Map<String, dynamic>>> assignments(String token) async => _items(
+      await _request('/teaching-assignments', token: token), 'assignments');
+  Future<List<Map<String, dynamic>>> students(
+          String token, String sectionId) async =>
+      _items(
+          await _request(
+              '/students?sectionId=${Uri.encodeQueryComponent(sectionId)}',
+              token: token),
+          'students');
+  Future<
+      List<
+          Map<String,
+              dynamic>>> sessions(String token, String sectionId) async => _items(
+      await _request(
+          '/attendance-sessions?sectionId=${Uri.encodeQueryComponent(sectionId)}',
+          token: token),
+      'sessions');
+  Future<Map<String, dynamic>> session(String token, String id) async =>
+      (await _request('/attendance-sessions/$id', token: token))['session']
+          as Map<String, dynamic>;
+  Future<String> createSession(String token, String assignmentId, String date,
+          List<Map<String, dynamic>> records) async =>
+      (await _request('/attendance-sessions',
+          token: token,
+          method: 'POST',
+          body: {
+            'teachingAssignmentId': assignmentId,
+            'attendanceDate': date,
+            'records': records,
+          }))['sessionId'] as String;
+  Future<void> correctRecord(
+      String token, String recordId, String status, String reason) async {
+    await _request('/attendance-records/$recordId',
+        token: token,
+        method: 'PATCH',
+        body: {'status': status, 'reason': reason});
+  }
+
+  static List<Map<String, dynamic>> _items(
+          Map<String, dynamic> response, String key) =>
+      (response[key] as List<dynamic>).cast<Map<String, dynamic>>();
+}
+
+class PamsHomePage extends StatefulWidget {
   const PamsHomePage({super.key});
+  @override
+  State<PamsHomePage> createState() => _PamsHomePageState();
+}
+
+class _PamsHomePageState extends State<PamsHomePage> {
+  final _api = PamsApi();
+  String? _accessToken;
+  String? _refreshToken;
+  Map<String, dynamic>? _user;
+
+  void _signedIn(Map<String, dynamic> result) {
+    setState(() {
+      _accessToken = result['accessToken'] as String;
+      _refreshToken = result['refreshToken'] as String;
+      _user = result['user'] as Map<String, dynamic>;
+    });
+  }
+
+  Future<void> _signOut() async {
+    final refresh = _refreshToken;
+    setState(() {
+      _accessToken = null;
+      _refreshToken = null;
+      _user = null;
+    });
+    if (refresh != null) {
+      try {
+        await _api.signOut(refresh);
+      } catch (_) {/* Local sign-out remains effective. */}
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
+    if (_accessToken == null) {
+      return SignInScreen(api: _api, onSignedIn: _signedIn);
+    }
+    return AttendanceHome(
+        api: _api, token: _accessToken!, user: _user!, onSignOut: _signOut);
+  }
+}
+
+class SignInScreen extends StatefulWidget {
+  const SignInScreen({super.key, required this.api, required this.onSignedIn});
+  final PamsApi api;
+  final ValueChanged<Map<String, dynamic>> onSignedIn;
+  @override
+  State<SignInScreen> createState() => _SignInScreenState();
+}
+
+class _SignInScreenState extends State<SignInScreen> {
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _submit() async {
+    if (_email.text.trim().isEmpty || _password.text.isEmpty) {
+      setState(() => _error = 'Enter your college email and password.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final result =
+          await widget.api.signIn(_email.text.trim(), _password.text);
+      final user = result['user'] as Map<String, dynamic>;
+      if (user['role'] != 'TEACHER') {
+        throw Exception(
+            'This mobile attendance workspace is for teacher accounts.');
+      }
+      widget.onSignedIn(result);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: Center(
+            child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Card(
+                child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.school_outlined,
+                            size: 48, color: Color(0xFF5148C9)),
+                        const SizedBox(height: 14),
+                        Text('PAMS Teacher',
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context)
+                                .textTheme
+                                .headlineSmall
+                                ?.copyWith(fontWeight: FontWeight.bold)),
+                        const SizedBox(height: 6),
+                        const Text(
+                            'Sign in to manage your assigned class attendance.',
+                            textAlign: TextAlign.center),
+                        const SizedBox(height: 24),
+                        TextField(
+                            controller: _email,
+                            keyboardType: TextInputType.emailAddress,
+                            autocorrect: false,
+                            decoration: const InputDecoration(
+                                labelText: 'College email',
+                                prefixIcon: Icon(Icons.email_outlined))),
+                        const SizedBox(height: 14),
+                        TextField(
+                            controller: _password,
+                            obscureText: true,
+                            decoration: const InputDecoration(
+                                labelText: 'Password',
+                                prefixIcon: Icon(Icons.lock_outline)),
+                            onSubmitted: (_) => _busy ? null : _submit()),
+                        if (_error != null)
+                          Padding(
+                              padding: const EdgeInsets.only(top: 12),
+                              child: Text(_error!,
+                                  style: const TextStyle(color: Colors.red))),
+                        const SizedBox(height: 18),
+                        FilledButton(
+                            onPressed: _busy ? null : _submit,
+                            child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child:
+                                    Text(_busy ? 'Signing in…' : 'Sign in'))),
+                        const SizedBox(height: 8),
+                        const Text(
+                            'Connection required for sign-in and server operations.',
+                            textAlign: TextAlign.center,
+                            style:
+                                TextStyle(fontSize: 11, color: Colors.black54)),
+                      ],
+                    )),
+              )),
+        )),
+      );
+}
+
+class AttendanceHome extends StatefulWidget {
+  const AttendanceHome(
+      {super.key,
+      required this.api,
+      required this.token,
+      required this.user,
+      required this.onSignOut});
+  final PamsApi api;
+  final String token;
+  final Map<String, dynamic> user;
+  final VoidCallback onSignOut;
+  @override
+  State<AttendanceHome> createState() => _AttendanceHomeState();
+}
+
+class _AttendanceHomeState extends State<AttendanceHome> {
+  List<Map<String, dynamic>> _assignments = [];
+  List<Map<String, dynamic>> _students = [];
+  List<Map<String, dynamic>> _sessions = [];
+  Map<String, String> _marks = {};
+  String? _assignmentId;
+  String _date = _today();
+  bool _loading = true;
+  bool _saving = false;
+  String? _error;
+  String? _notice;
+  static String _today() => DateTime.now().toIso8601String().substring(0, 10);
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAssignments();
+  }
+
+  Future<void> _loadAssignments() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final items = await widget.api.assignments(widget.token);
+      if (!mounted) return;
+      setState(() {
+        _assignments = items;
+        _assignmentId = items.isEmpty ? null : items.first['id'] as String;
+      });
+      if (_assignmentId != null) await _loadSelected();
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadSelected() async {
+    final assignment = _selected;
+    if (assignment == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final sectionId = assignment['sectionId'] as String;
+      final results = await Future.wait([
+        widget.api.students(widget.token, sectionId),
+        widget.api.sessions(widget.token, sectionId),
+      ]);
+      if (!mounted) return;
+      final roster = results[0];
+      setState(() {
+        _students = roster;
+        _marks = {
+          for (final student in roster) student['id'] as String: 'PRESENT'
+        };
+        _sessions = results[1];
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Map<String, dynamic>? get _selected {
+    for (final item in _assignments) {
+      if (item['id'] == _assignmentId) return item;
+    }
+    return null;
+  }
+
+  Future<void> _save() async {
+    final assignment = _selected;
+    if (assignment == null || _students.isEmpty) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      final records = _students
+          .map((s) =>
+              {'studentId': s['id'], 'status': _marks[s['id']] ?? 'PRESENT'})
+          .toList();
+      final id = await widget.api.createSession(
+          widget.token, assignment['id'] as String, _date, records);
+      await _loadSelected();
+      if (mounted) {
+        setState(() => _notice = 'Attendance saved · ${id.substring(0, 8)}');
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Future<void> _openRegister(Map<String, dynamic> session) async {
+    try {
+      final details =
+          await widget.api.session(widget.token, session['id'] as String);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => RegisterScreen(
+                api: widget.api,
+                token: widget.token,
+                session: details,
+              )));
+      await _loadSelected();
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    }
+  }
+
+  static String _message(Object error) =>
+      error.toString().replaceFirst('Exception: ', '');
+
+  @override
+  Widget build(BuildContext context) {
+    final assignment = _selected;
+    final present = _marks.values.where((v) => v == 'PRESENT').length;
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('PAMS'),
-        actions: [
-          IconButton(
-            tooltip: 'Connection status',
-            onPressed: () {},
-            icon: const Icon(Icons.cloud_off_outlined),
-          ),
-        ],
-      ),
-      body: ListView(
-        padding: const EdgeInsets.all(20),
-        children: [
-          Text(
-            'Polytechnic Academic Management System',
-            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.w700,
+      appBar: AppBar(title: const Text('PAMS Attendance'), actions: [
+        IconButton(
+            tooltip: 'Sign out',
+            onPressed: widget.onSignOut,
+            icon: const Icon(Icons.logout))
+      ]),
+      body: RefreshIndicator(
+          onRefresh: _loadAssignments,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Text('Hello, ${widget.user['fullName'] ?? 'Teacher'}',
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleLarge
+                      ?.copyWith(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              const Text('Your assigned classes and attendance registers.'),
+              const SizedBox(height: 18),
+              if (_error != null) _MessageCard(text: _error!, isError: true),
+              if (_notice != null) _MessageCard(text: _notice!),
+              if (_loading && _assignments.isEmpty)
+                const Center(
+                    child: Padding(
+                        padding: EdgeInsets.all(30),
+                        child: CircularProgressIndicator())),
+              if (!_loading && _assignments.isEmpty)
+                const _MessageCard(
+                    text:
+                        'No teaching assignments are available for this account.'),
+              if (_assignments.isNotEmpty) ...[
+                DropdownButtonFormField<String>(
+                  initialValue: _assignmentId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                      labelText: 'Assigned subject and section'),
+                  items: _assignments.map((a) {
+                    final subject = a['subject'] as Map<String, dynamic>;
+                    final section = a['section'] as Map<String, dynamic>;
+                    return DropdownMenuItem(
+                        value: a['id'] as String,
+                        child: Text(
+                            '${subject['code']} · ${subject['name']} — ${section['name']}',
+                            overflow: TextOverflow.ellipsis));
+                  }).toList(),
+                  onChanged: (value) {
+                    if (value != null) setState(() => _assignmentId = value);
+                    _loadSelected();
+                  },
                 ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Your college academic workspace.',
-            style: Theme.of(context).textTheme.bodyLarge,
-          ),
-          const SizedBox(height: 24),
-          const _ModuleTile(
-            icon: Icons.account_balance_outlined,
-            title: 'College setup',
-            subtitle: 'Branches, semesters, students, teachers and subjects',
-          ),
-          const _ModuleTile(
-            icon: Icons.calendar_month_outlined,
-            title: 'Timetable',
-            subtitle: 'Weekly theory and practical schedules',
-          ),
-          const _ModuleTile(
-            icon: Icons.description_outlined,
-            title: 'Question papers',
-            subtitle: 'Question generation and Course Outcome mapping',
-          ),
-          const _ModuleTile(
-            icon: Icons.grade_outlined,
-            title: 'Marks',
-            subtitle: 'Examination marks and academic calculations',
-          ),
-          const _ModuleTile(
-            icon: Icons.fact_check_outlined,
-            title: 'Attendance',
-            subtitle: 'Manual attendance and teacher-reviewed scan workflow',
-          ),
-          const _ModuleTile(
-            icon: Icons.analytics_outlined,
-            title: 'Reports',
-            subtitle: 'Academic, marks, attendance and CO reports',
-          ),
-          const SizedBox(height: 16),
-          const Card(
-            child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(Icons.info_outline),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      'Development foundation only. Sign-in, local storage, '
-                      'offline synchronization and server integration are '
-                      'not implemented yet.',
-                    ),
-                  ),
-                ],
+                const SizedBox(height: 16),
+                if (assignment != null)
+                  _AssignmentSummary(assignment: assignment),
+                const SizedBox(height: 12),
+                Card(
+                    child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Text('Mark attendance',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleMedium
+                                      ?.copyWith(fontWeight: FontWeight.bold)),
+                              const Spacer(),
+                              Text('$present / ${_students.length} present',
+                                  style: const TextStyle(
+                                      fontSize: 12, color: Colors.green))
+                            ]),
+                            const SizedBox(height: 12),
+                            TextFormField(
+                              key: ValueKey(_date),
+                              readOnly: true,
+                              initialValue: _date,
+                              decoration: const InputDecoration(
+                                  labelText: 'Attendance date',
+                                  prefixIcon: Icon(Icons.calendar_today)),
+                              onTap: () async {
+                                final picked = await showDatePicker(
+                                    context: context,
+                                    initialDate: DateTime.parse(_date),
+                                    firstDate: DateTime(2000),
+                                    lastDate: DateTime.now());
+                                if (picked != null) {
+                                  setState(() => _date = picked
+                                      .toIso8601String()
+                                      .substring(0, 10));
+                                }
+                              },
+                            ),
+                            const SizedBox(height: 8),
+                            if (_students.isEmpty && !_loading)
+                              const Padding(
+                                  padding: EdgeInsets.all(16),
+                                  child: Text(
+                                      'No enrolled students found for this section.')),
+                            ..._students.map((student) {
+                              final id = student['id'] as String;
+                              final markedPresent =
+                                  (_marks[id] ?? 'PRESENT') == 'PRESENT';
+                              return ListTile(
+                                contentPadding: EdgeInsets.zero,
+                                title: Text(student['fullName'] as String,
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w600)),
+                                subtitle: Text(student['pin'] as String),
+                                trailing: SegmentedButton<String>(
+                                  segments: const [
+                                    ButtonSegment(
+                                        value: 'PRESENT', label: Text('P')),
+                                    ButtonSegment(
+                                        value: 'ABSENT', label: Text('A'))
+                                  ],
+                                  selected: {_marks[id] ?? 'PRESENT'},
+                                  onSelectionChanged: (values) =>
+                                      setState(() => _marks[id] = values.first),
+                                ),
+                                leading: Icon(
+                                    markedPresent
+                                        ? Icons.check_circle
+                                        : Icons.cancel,
+                                    color: markedPresent
+                                        ? Colors.green
+                                        : Colors.red,
+                                    size: 19),
+                              );
+                            }),
+                            const SizedBox(height: 12),
+                            SizedBox(
+                                width: double.infinity,
+                                child: FilledButton.icon(
+                                  onPressed: _saving || _students.isEmpty
+                                      ? null
+                                      : _save,
+                                  icon: const Icon(Icons.save_outlined),
+                                  label: Text(
+                                      _saving ? 'Saving…' : 'Save attendance'),
+                                )),
+                          ],
+                        ))),
+                const SizedBox(height: 18),
+                Text('Saved registers',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                if (_sessions.isEmpty)
+                  const _MessageCard(
+                      text: 'No registers saved for this section yet.'),
+                ..._sessions.map((item) => Card(
+                        child: ListTile(
+                      leading: const CircleAvatar(
+                          child: Icon(Icons.fact_check_outlined)),
+                      title: Text(
+                          (item['attendanceDate'] as String).substring(0, 10)),
+                      subtitle: Text(
+                          '${(item['teachingAssignment'] as Map<String, dynamic>)['subject']['name']}'),
+                      trailing: const Icon(Icons.chevron_right),
+                      onTap: () => _openRegister(item),
+                    ))),
+              ],
+              const SizedBox(height: 28),
+              const _MessageCard(
+                text:
+                    'Attendance is sent directly to the server. Offline storage and background synchronization are not enabled in this build.',
               ),
-            ),
-          ),
-        ],
-      ),
+            ],
+          )),
     );
   }
 }
 
-class _ModuleTile extends StatelessWidget {
-  const _ModuleTile({
-    required this.icon,
-    required this.title,
-    required this.subtitle,
-  });
+class RegisterScreen extends StatefulWidget {
+  const RegisterScreen(
+      {super.key,
+      required this.api,
+      required this.token,
+      required this.session});
+  final PamsApi api;
+  final String token;
+  final Map<String, dynamic> session;
+  @override
+  State<RegisterScreen> createState() => _RegisterScreenState();
+}
 
-  final IconData icon;
-  final String title;
-  final String subtitle;
+class _RegisterScreenState extends State<RegisterScreen> {
+  late Map<String, dynamic> _session = widget.session;
+  final Map<String, TextEditingController> _reasons = {};
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    for (final c in _reasons.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _correct(Map<String, dynamic> record, String status) async {
+    final id = record['id'] as String;
+    final reason = (_reasons[id]?.text ?? '').trim();
+    if (reason.length < 3) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('Enter a correction reason (at least 3 characters).')));
+      return;
+    }
+    setState(() => _busy = true);
+    try {
+      await widget.api.correctRecord(widget.token, id, status, reason);
+      final refreshed = await widget.api
+          .session(widget.token, widget.session['id'] as String);
+      if (mounted) {
+        setState(() {
+          _session = refreshed;
+          _reasons[id]?.clear();
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.toString())));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        leading: CircleAvatar(
-          child: Icon(icon),
-        ),
-        title: Text(
-          title,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right),
-      ),
+    final assignment = _session['teachingAssignment'] as Map<String, dynamic>;
+    final subject = assignment['subject'] as Map<String, dynamic>;
+    final records =
+        (_session['records'] as List<dynamic>).cast<Map<String, dynamic>>();
+    return Scaffold(
+      appBar: AppBar(title: const Text('Attendance register')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Text(subject['name'] as String,
+            style: Theme.of(context).textTheme.titleLarge),
+        Text((_session['attendanceDate'] as String).substring(0, 10)),
+        const SizedBox(height: 12),
+        ...records.map((record) {
+          final student = record['student'] as Map<String, dynamic>;
+          final id = record['id'] as String;
+          final status = record['status'] as String;
+          final controller =
+              _reasons.putIfAbsent(id, TextEditingController.new);
+          final corrections = (record['corrections'] as List<dynamic>? ?? [])
+              .cast<Map<String, dynamic>>();
+          return Card(
+              child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(children: [
+                        Expanded(
+                            child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                              Text(student['fullName'] as String,
+                                  style: const TextStyle(
+                                      fontWeight: FontWeight.bold)),
+                              Text(student['pin'] as String)
+                            ])),
+                        Chip(
+                            label: Text(status),
+                            backgroundColor: status == 'PRESENT'
+                                ? Colors.green.shade50
+                                : Colors.red.shade50)
+                      ]),
+                      TextField(
+                          controller: controller,
+                          decoration: const InputDecoration(
+                              labelText: 'Reason for correction')),
+                      const SizedBox(height: 8),
+                      Row(children: [
+                        Expanded(
+                            child: OutlinedButton(
+                                onPressed: _busy || status == 'PRESENT'
+                                    ? null
+                                    : () => _correct(record, 'PRESENT'),
+                                child: const Text('Set present'))),
+                        const SizedBox(width: 8),
+                        Expanded(
+                            child: OutlinedButton(
+                                onPressed: _busy || status == 'ABSENT'
+                                    ? null
+                                    : () => _correct(record, 'ABSENT'),
+                                child: const Text('Set absent'))),
+                      ]),
+                      if (corrections.isNotEmpty)
+                        ExpansionTile(
+                            title: Text('${corrections.length} correction(s)'),
+                            children: corrections
+                                .map((c) => ListTile(
+                                    dense: true,
+                                    title: Text(
+                                        '${c['previousStatus']} → ${c['newStatus']}'),
+                                    subtitle: Text(
+                                        '${c['reason']} · ${c['actor']['fullName']}')))
+                                .toList()),
+                    ],
+                  )));
+        }),
+      ]),
     );
   }
+}
+
+class _AssignmentSummary extends StatelessWidget {
+  const _AssignmentSummary({required this.assignment});
+  final Map<String, dynamic> assignment;
+  @override
+  Widget build(BuildContext context) {
+    final section = assignment['section'] as Map<String, dynamic>;
+    final branch = section['branch'] as Map<String, dynamic>;
+    final semester = section['semester'] as Map<String, dynamic>;
+    final subject = assignment['subject'] as Map<String, dynamic>;
+    return Card(
+        child: Padding(
+            padding: const EdgeInsets.all(14),
+            child:
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('${subject['code']} · ${subject['name']}',
+                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(
+                  '${branch['name']} · ${section['name']} · Semester ${semester['number']}'),
+            ])));
+  }
+}
+
+class _MessageCard extends StatelessWidget {
+  const _MessageCard({required this.text, this.isError = false});
+  final String text;
+  final bool isError;
+  @override
+  Widget build(BuildContext context) => Card(
+        color: isError ? Colors.red.shade50 : null,
+        child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Text(text,
+                style: TextStyle(color: isError ? Colors.red.shade900 : null))),
+      );
 }
