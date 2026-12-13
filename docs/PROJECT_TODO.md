@@ -35,10 +35,10 @@
 ## Phase 1 — Repository, app and API foundation
 
 ### Repository and CI
-- [ ] Add Flutter CI: format check, analyze and tests.
-- [ ] Add API CI: lint/format, TypeScript type-check and tests.
+- [x] Add Flutter CI: format check, analyze and tests (execution pending first PR run).
+- [x] Add API CI: TypeScript type-check, tests and build (lint/format checks remain to be added).
 - [ ] Add PR template and issue templates.
-- [ ] Document supported Flutter, Dart, Node and package-manager versions.
+- [x] Document supported Flutter/Dart and Node.js versions and local setup.
 - [ ] Add dependency/secret scanning where practical.
 
 ### Flutter app
@@ -49,11 +49,11 @@
 - [ ] Add unit and widget test conventions.
 
 ### API
-- [ ] Create TypeScript + Express workspace under `services/api`.
-- [ ] Enable strict TypeScript, linting, formatting and tests.
-- [ ] Add health/readiness endpoints and centralized error handling.
-- [ ] Add request validation and structured logging.
-- [ ] Validate required environment variables at startup.
+- [x] Create TypeScript + Express workspace under `services/api`.
+- [ ] Enable strict TypeScript, linting, formatting and tests (strict type-check and tests added; lint/format pending).
+- [x] Add health/readiness endpoints and a consistent not-found response.
+- [ ] Add request validation middleware and structured logging (startup environment validation is in place).
+- [x] Validate required environment variables at startup.
 - [ ] Define versioned API conventions and standard error responses.
 
 **Exit gate:** A clean checkout runs Flutter and API checks; app launches and API health endpoint responds.
@@ -257,6 +257,6 @@ For every task:
 
 - [x] Repository and requirements/architecture documents exist.
 - [x] Initial Flutter app shell exists on the main branch.
-- [ ] Add and pass Flutter/API CI checks.
-- [ ] Complete Phase 0 policy confirmations.
-- [ ] Continue Phase 1 foundation tasks.
+- [x] Add Flutter/API/web CI checks (first GitHub Actions run pending).
+- [ ] Complete Phase 0 policy confirmations for later policy-dependent modules.
+- [ ] Finish Phase 1 foundation tasks and verify all CI jobs pass.
