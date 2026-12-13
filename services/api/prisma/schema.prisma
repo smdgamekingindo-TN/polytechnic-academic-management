@@ -161,8 +161,6 @@ model Teacher {
   updatedAt   DateTime @updatedAt @map("updated_at")
   assignments TeachingAssignment[]
   unavailability TimetableUnavailability[]
-  timetablesCreated TimetableVersion[] @relation("TimetableCreatedBy")
-  timetablesPublished TimetableVersion[] @relation("TimetablePublishedBy")
   user        User?
   college     College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
@@ -225,6 +223,8 @@ model User {
   teacher      Teacher?           @relation(fields: [teacherId], references: [id], onDelete: Restrict)
   branchAccess UserBranchAccess[]
   sessions     RefreshSession[]
+  timetablesCreated TimetableVersion[] @relation("TimetableCreatedBy")
+  timetablesPublished TimetableVersion[] @relation("TimetablePublishedBy")
 
   @@index([collegeId, role])
   @@map("users")
