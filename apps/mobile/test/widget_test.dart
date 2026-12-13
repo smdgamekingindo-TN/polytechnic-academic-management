@@ -13,7 +13,7 @@ void main() {
 
   testWidgets('sign-in validates empty credentials without making a request',
       (tester) async {
-    await tester.pumpWidget(PamsApp());
+    await tester.pumpWidget(const PamsApp());
     await tester.tap(find.text('Sign in'));
     await tester.pump();
 
