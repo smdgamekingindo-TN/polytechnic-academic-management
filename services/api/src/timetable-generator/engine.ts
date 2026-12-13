@@ -47,6 +47,7 @@ export type GeneratedEntry = {
 };
 
 export type GeneratorInput = {
+  sectionId: string;
   workingDays: number[];
   slots: SchedulingSlot[];
   rooms: SchedulingRoom[];
@@ -148,7 +149,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
         const last = block[block.length - 1]!;
         const blocked = input.unavailability.some(item =>
           item.dayOfWeek === day
-          && (item.resourceType === 'SECTION' || (item.resourceType === 'TEACHER' && item.resourceId === session.teacherId))
+          && ((item.resourceType === 'SECTION' && item.resourceId === input.sectionId) || (item.resourceType === 'TEACHER' && item.resourceId === session.teacherId))
           && overlaps(item.startsAtMinute, item.endsAtMinute, first.startsAtMinute, last.endsAtMinute));
         if (blocked) continue;
         for (const room of eligibleRooms) {
