@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, type Request } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRoles } from '../middleware/authentication.js';
 import { validateBody } from '../middleware/validation.js';
@@ -11,7 +11,7 @@ const schema = z.object({
   practicalSessionLength: z.number().int().positive().max(12),
   requiredLabId: z.string().uuid().nullable().optional(),
 });
-const scope = (request: Parameters<typeof authenticate>[0] extends never ? never : any) => ({
+const scope = (request: Request) => ({
   collegeId: request.auth!.collegeId,
   role: request.auth!.role,
   branchIds: request.auth!.branchIds,
