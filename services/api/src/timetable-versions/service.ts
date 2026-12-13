@@ -54,7 +54,13 @@ export async function getTimetable(scope: TimetableScope, timetableId: string) {
     where: timetableWhere(scope, timetableId),
     select: {
       ...summarySelect,
-      section: { select: { id: true, name: true, yearOfStudy: true, branchId: true, semesterId: true } },
+      section: {
+        select: {
+          id: true, name: true, yearOfStudy: true, branchId: true, semesterId: true,
+          branch: { select: { id: true, name: true, code: true, collegeId: true } },
+          semester: { select: { id: true, number: true, name: true, academicYear: { select: { id: true, name: true } } } },
+        },
+      },
       entries: {
         orderBy: [{ dayOfWeek: 'asc' }, { periodSlot: { sequence: 'asc' } }],
         select: {
@@ -66,7 +72,31 @@ export async function getTimetable(scope: TimetableScope, timetableId: string) {
       },
     },
   });
-  return timetable ? { kind: 'OK' as const, timetable } : { kind: 'NOT_FOUND' as const };
+  if (!timetable) return { kind: 'NOT_FOUND' as const };
+
+  const [workingDays, periodSlots] = await Promise.all([
+    prisma.scheduleDay.findMany({
+      where: { collegeId: timetable.section.branch.collegeId, isWorking: true },
+      orderBy: { dayOfWeek: 'asc' },
+      select: { dayOfWeek: true },
+    }),
+    prisma.periodSlot.findMany({
+      where: { collegeId: timetable.section.branch.collegeId },
+      orderBy: { sequence: 'asc' },
+      select: { id: true, sequence: true, label: true, startsAtMinute: true, endsAtMinute: true, type: true },
+    }),
+  ]);
+
+  return {
+    kind: 'OK' as const,
+    timetable: {
+      ...timetable,
+      weeklySchedule: {
+        workingDays: workingDays.map(day => day.dayOfWeek),
+        periodSlots,
+      },
+    },
+  };
 }
 
 export async function createDraft(scope: TimetableScope, sectionId: string, name?: string) {

@@ -60,6 +60,20 @@ describe('timetable draft version routes', () => {
     expect(response.body.error.code).toBe('DRAFT_TIMETABLE_NOT_FOUND');
   });
 
+  it('returns complete weekly timetable context for display', async () => {
+    service.getTimetable.mockResolvedValue({
+      kind: 'OK',
+      timetable: {
+        id: 'version-id', status: 'PUBLISHED', entries: [],
+        weeklySchedule: { workingDays: [1, 2, 3, 4, 5], periodSlots: [{ sequence: 1, type: 'PERIOD' }, { sequence: 2, type: 'BREAK' }] },
+      },
+    });
+    const response = await request(app()).get('/api/v1/timetables/version-id');
+    expect(response.status).toBe(200);
+    expect(response.body.timetable.weeklySchedule.workingDays).toEqual([1, 2, 3, 4, 5]);
+    expect(response.body.timetable.weeklySchedule.periodSlots).toHaveLength(2);
+  });
+
   it('returns timetable detail only inside the caller scope', async () => {
     service.getTimetable.mockResolvedValue({ kind: 'NOT_FOUND' });
     const response = await request(app()).get('/api/v1/timetables/foreign-version');
