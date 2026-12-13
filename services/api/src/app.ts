@@ -14,7 +14,6 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   app.use(express.json({ limit: '1mb' }));
 
   app.use('/api/v1/auth', authRouter);
-  app.use('/api/v1', collegeRouter);
 
   app.get('/api/v1/health/live', (_request, response) => {
     response.status(200).json({ status: 'ok' });
@@ -34,6 +33,8 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
       });
     }
   });
+
+  app.use('/api/v1', collegeRouter);
 
   app.use((_request, response) => {
     response.status(404).json({
