@@ -19,6 +19,8 @@ model College {
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
   branches  Branch[]
+  students  Student[]
+  teachers  Teacher[]
 
   @@map("colleges")
 }
@@ -48,6 +50,8 @@ model AcademicYear {
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
   semesters Semester[]
+  enrollments Enrollment[]
+  college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
   @@unique([collegeId, name])
   @@index([collegeId, startsOn, endsOn])
@@ -107,7 +111,8 @@ model Enrollment {
   sectionId      String   @db.Uuid @map("section_id")
   academicYearId String   @db.Uuid @map("academic_year_id")
   createdAt      DateTime @default(now()) @map("created_at")
-  student        Student  @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  student        Student      @relation(fields: [studentId], references: [id], onDelete: Restrict)
+  academicYear   AcademicYear @relation(fields: [academicYearId], references: [id], onDelete: Restrict)
   section        Section  @relation(fields: [sectionId], references: [id], onDelete: Restrict)
 
   @@unique([studentId, academicYearId])
@@ -123,6 +128,7 @@ model Teacher {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   assignments TeachingAssignment[]
+  college     College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
   @@unique([collegeId, teacherCode])
   @@index([collegeId, fullName])
