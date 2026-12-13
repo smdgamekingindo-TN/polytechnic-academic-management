@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 import 'attendance_draft_store.dart';
+import 'auth_session_store.dart';
 
 class ApiException implements Exception {
   const ApiException(this.statusCode, this.message);
@@ -83,6 +84,9 @@ class PamsApi {
     await _request('/auth/logout',
         method: 'POST', body: {'refreshToken': refreshToken});
   }
+  Future<Map<String, dynamic>> refreshSession(String refreshToken) =>
+      _request('/auth/refresh',
+          method: 'POST', body: {'refreshToken': refreshToken});
 
   Future<List<Map<String, dynamic>>> assignments(String token) async => _items(
       await _request('/teaching-assignments', token: token), 'assignments');
@@ -129,7 +133,9 @@ class PamsApi {
 }
 
 class PamsHomePage extends StatefulWidget {
-  const PamsHomePage({super.key});
+  const PamsHomePage({super.key, required this.sessionStore});
+  final AuthSessionStore sessionStore;
+
   @override
   State<PamsHomePage> createState() => _PamsHomePageState();
 }
@@ -139,22 +145,88 @@ class _PamsHomePageState extends State<PamsHomePage> {
   String? _accessToken;
   String? _refreshToken;
   Map<String, dynamic>? _user;
+  bool _restoringSession = true;
+  String? _restoreError;
 
-  void _signedIn(Map<String, dynamic> result) {
+  @override
+  void initState() {
+    super.initState();
+    _restoreSession();
+  }
+
+  Future<void> _restoreSession() async {
+    try {
+      final stored = await widget.sessionStore.read();
+      if (stored == null) return;
+
+      final user = Map<String, dynamic>.from(stored['user'] as Map);
+      if (user['role'] != 'TEACHER') {
+        await widget.sessionStore.clear();
+        return;
+      }
+
+      var session = stored;
+      if (!AuthSessionStore.accessTokenIsUsable(stored)) {
+        final refreshExpiry = DateTime.tryParse(
+          stored['refreshTokenExpiresAt'] as String? ?? '',
+        );
+        if (refreshExpiry == null || !refreshExpiry.isAfter(DateTime.now().toUtc())) {
+          await widget.sessionStore.clear();
+          return;
+        }
+        try {
+          session = await _api.refreshSession(stored['refreshToken'] as String);
+          if ((session['user'] as Map<String, dynamic>)['role'] != 'TEACHER') {
+            await widget.sessionStore.clear();
+            return;
+          }
+          await widget.sessionStore.save(session);
+        } on ApiException catch (error) {
+          if (error.statusCode == 401) {
+            await widget.sessionStore.clear();
+          } else {
+            _restoreError = 'Could not refresh your session. Check your connection and sign in again.';
+          }
+          return;
+        }
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _accessToken = session['accessToken'] as String;
+        _refreshToken = session['refreshToken'] as String;
+        _user = Map<String, dynamic>.from(session['user'] as Map);
+      });
+    } catch (_) {
+      _restoreError = 'Secure session storage could not be accessed. Sign in again.';
+    } finally {
+      if (mounted) setState(() => _restoringSession = false);
+    }
+  }
+
+  Future<void> _signedIn(Map<String, dynamic> result) async {
+    await widget.sessionStore.save(result);
+    if (!mounted) return;
     setState(() {
       _accessToken = result['accessToken'] as String;
       _refreshToken = result['refreshToken'] as String;
       _user = result['user'] as Map<String, dynamic>;
+      _restoreError = null;
     });
   }
 
   Future<void> _signOut() async {
     final refresh = _refreshToken;
-    setState(() {
-      _accessToken = null;
-      _refreshToken = null;
-      _user = null;
-    });
+    // Remove local credentials first; a network failure must not keep the
+    // teacher signed in on this device.
+    await widget.sessionStore.clear();
+    if (mounted) {
+      setState(() {
+        _accessToken = null;
+        _refreshToken = null;
+        _user = null;
+      });
+    }
     if (refresh != null) {
       try {
         await _api.signOut(refresh);
@@ -164,8 +236,17 @@ class _PamsHomePageState extends State<PamsHomePage> {
 
   @override
   Widget build(BuildContext context) {
-    if (_accessToken == null) {
-      return SignInScreen(api: _api, onSignedIn: _signedIn);
+    if (_restoringSession) {
+      return const Scaffold(
+        body: Center(child: CircularProgressIndicator()),
+      );
+    }
+    if (_accessToken == null || _user == null) {
+      return SignInScreen(
+        api: _api,
+        onSignedIn: _signedIn,
+        initialError: _restoreError,
+      );
     }
     return AttendanceHome(
         api: _api, token: _accessToken!, user: _user!, onSignOut: _signOut);
@@ -173,9 +254,15 @@ class _PamsHomePageState extends State<PamsHomePage> {
 }
 
 class SignInScreen extends StatefulWidget {
-  const SignInScreen({super.key, required this.api, required this.onSignedIn});
+  const SignInScreen({
+    super.key,
+    required this.api,
+    required this.onSignedIn,
+    this.initialError,
+  });
   final PamsApi api;
-  final ValueChanged<Map<String, dynamic>> onSignedIn;
+  final Future<void> Function(Map<String, dynamic>) onSignedIn;
+  final String? initialError;
   @override
   State<SignInScreen> createState() => _SignInScreenState();
 }
@@ -185,6 +272,12 @@ class _SignInScreenState extends State<SignInScreen> {
   final _password = TextEditingController();
   bool _busy = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _error = widget.initialError;
+  }
 
   Future<void> _submit() async {
     if (_email.text.trim().isEmpty || _password.text.isEmpty) {
@@ -203,7 +296,7 @@ class _SignInScreenState extends State<SignInScreen> {
         throw Exception(
             'This mobile attendance workspace is for teacher accounts.');
       }
-      widget.onSignedIn(result);
+      await widget.onSignedIn(result);
     } catch (e) {
       if (mounted) {
         setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
