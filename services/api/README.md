@@ -13,6 +13,8 @@ npm run db:generate
 npm run dev
 ```
 
+The API loads local environment variables from `.env` through dotenv. `DATABASE_URL` is required at startup.
+
 ## Database commands
 
 - `npm run db:validate` validates the Prisma schema.
@@ -29,7 +31,7 @@ The initial schema establishes the college academic structure: college, branches
 
 ## API health
 
-- `GET /api/v1/health/live`
-- `GET /api/v1/health/ready`
+- `GET /api/v1/health/live` checks only whether the HTTP process is alive.
+- `GET /api/v1/health/ready` runs a lightweight PostgreSQL query. It returns HTTP 200 when the database is reachable and HTTP 503 when it is unavailable.
 
-Database-backed readiness will be enabled after the Prisma client is wired into application lifecycle management.
+The Prisma client is shared within the process and disconnected during graceful SIGINT/SIGTERM shutdown.

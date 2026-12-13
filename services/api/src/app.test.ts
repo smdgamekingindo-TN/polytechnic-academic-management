@@ -1,5 +1,5 @@
 import express from 'express';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import { z } from 'zod';
 import { createApp } from './app.js';
@@ -7,26 +7,43 @@ import { errorHandler } from './middleware/error-handler.js';
 import { validateBody } from './middleware/validation.js';
 
 describe('PAMS API health endpoints', () => {
-  const app = createApp();
-
-  it('reports that the process is alive', async () => {
+  it('reports that the process is alive without querying dependencies', async () => {
+    const checkDatabase = vi.fn<() => Promise<void>>();
+    const app = createApp(checkDatabase);
     const response = await request(app).get('/api/v1/health/live');
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ status: 'ok' });
+    expect(checkDatabase).not.toHaveBeenCalled();
   });
 
-  it('reports readiness without claiming a database is configured', async () => {
+  it('reports ready when the database probe succeeds', async () => {
+    const app = createApp(async () => undefined);
     const response = await request(app).get('/api/v1/health/ready');
 
     expect(response.status).toBe(200);
     expect(response.body).toEqual({
       status: 'ready',
-      dependencies: { database: 'not_configured' },
+      dependencies: { database: 'ok' },
     });
   });
 
+  it('returns 503 when the database probe fails', async () => {
+    const app = createApp(async () => {
+      throw new Error('Database credentials must not be exposed');
+    });
+    const response = await request(app).get('/api/v1/health/ready');
+
+    expect(response.status).toBe(503);
+    expect(response.body).toEqual({
+      status: 'not_ready',
+      dependencies: { database: 'unavailable' },
+    });
+    expect(JSON.stringify(response.body)).not.toContain('credentials');
+  });
+
   it('returns a consistent JSON error for unknown routes', async () => {
+    const app = createApp(async () => undefined);
     const response = await request(app).get('/not-a-route');
 
     expect(response.status).toBe(404);
