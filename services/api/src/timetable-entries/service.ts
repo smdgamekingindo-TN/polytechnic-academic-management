@@ -49,19 +49,19 @@ async function validateAndSave(scope: TimetableScope, timetableId: string, input
     });
     if (!workingDay) return { kind: 'NON_WORKING_DAY' as const };
 
+    const section = await tx.section.findUnique({
+      where: { id: timetable.sectionId },
+      select: { id: true, branchId: true, enrollments: { select: { id: true } } },
+    });
+    if (!section) return { kind: 'NOT_FOUND' as const };
     const room = await tx.room.findFirst({
       where: {
         id: input.roomId, collegeId: scope.collegeId, isActive: true,
-        OR: [{ branchId: null }, { branchId: (await tx.section.findUnique({ where: { id: timetable.sectionId }, select: { branchId: true } }))!.branchId }],
+        OR: [{ branchId: null }, { branchId: section.branchId }],
       },
       select: { id: true, type: true, capacity: true },
     });
     if (!room) return { kind: 'INVALID_ROOM' as const };
-    const section = await tx.section.findUnique({
-      where: { id: timetable.sectionId },
-      select: { id: true, enrollments: { select: { id: true } }, timetableRequirements: true },
-    });
-    if (!section) return { kind: 'NOT_FOUND' as const };
     if (room.capacity < section.enrollments.length) return { kind: 'ROOM_CAPACITY' as const };
     if ((input.sessionType === 'PRACTICAL' && room.type !== 'LABORATORY') || (input.sessionType === 'THEORY' && room.type !== 'CLASSROOM')) return { kind: 'INVALID_ROOM' as const };
 
