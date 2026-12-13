@@ -1,8 +1,9 @@
 import { prisma } from '../db/prisma.js';
 
-const studentSelect = {
+const studentSelect = (branchIds?: string[]) => ({
   id: true, collegeId: true, pin: true, fullName: true, createdAt: true, updatedAt: true,
   enrollments: {
+    ...(branchIds ? { where: { section: { branchId: { in: branchIds } } } } : {}),
     select: {
       id: true, academicYearId: true, sectionId: true, createdAt: true,
       academicYear: { select: { id: true, name: true } },
@@ -15,7 +16,7 @@ const studentSelect = {
       },
     },
   },
-} as const;
+});
 
 export async function listStudents(input: {
   collegeId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[];
@@ -39,7 +40,7 @@ export async function listStudents(input: {
       } },
     },
     orderBy: [{ fullName: 'asc' }, { pin: 'asc' }],
-    select: studentSelect,
+    select: studentSelect(allowedBranchIds),
   });
 }
 
@@ -51,7 +52,7 @@ export async function getStudent(input: {
       id: input.studentId, collegeId: input.collegeId,
       ...(input.role === 'ADMIN' ? {} : { enrollments: { some: { section: { branchId: { in: input.branchIds } } } } }),
     },
-    select: studentSelect,
+    select: studentSelect(input.role === 'ADMIN' ? undefined : input.branchIds),
   });
 }
 
@@ -78,7 +79,7 @@ export async function createStudent(input: {
     await transaction.enrollment.create({
       data: { studentId: student.id, sectionId: input.sectionId, academicYearId: input.academicYearId },
     });
-    return transaction.student.findFirst({ where: { id: student.id, collegeId: input.collegeId }, select: studentSelect });
+    return transaction.student.findFirst({ where: { id: student.id, collegeId: input.collegeId }, select: studentSelect(input.role === 'ADMIN' ? undefined : input.branchIds) });
   });
 }
 
