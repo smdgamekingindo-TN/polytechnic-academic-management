@@ -102,6 +102,7 @@ model Section {
   semester       Semester     @relation(fields: [semesterId], references: [id], onDelete: Restrict)
   enrollments    Enrollment[]
   teachingAssignments TeachingAssignment[]
+  unavailability TimetableUnavailability[]
 
   @@unique([branchId, semesterId, yearOfStudy, name])
   @@index([semesterId, yearOfStudy])
@@ -146,6 +147,7 @@ model Teacher {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
   assignments TeachingAssignment[]
+  unavailability TimetableUnavailability[]
   user        User?
   college     College @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
@@ -254,6 +256,7 @@ model Room {
   college     College  @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   branch      Branch?  @relation(fields: [branchId], references: [id], onDelete: Restrict)
   timetableRequirements TimetableRequirement[]
+  unavailability TimetableUnavailability[]
 
   @@unique([collegeId, code])
   @@index([collegeId, type, isActive])
@@ -301,4 +304,26 @@ model PeriodSlot {
   @@unique([collegeId, sequence])
   @@index([collegeId, type])
   @@map("period_slots")
+}
+
+
+model TimetableUnavailability {
+  id          String   @id @default(uuid()) @db.Uuid
+  teacherId   String?  @db.Uuid @map("teacher_id")
+  roomId      String?  @db.Uuid @map("room_id")
+  sectionId   String?  @db.Uuid @map("section_id")
+  dayOfWeek   Int      @map("day_of_week")
+  startsAtMinute Int   @map("starts_at_minute")
+  endsAtMinute   Int   @map("ends_at_minute")
+  reason      String?  @db.VarChar(240)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+  teacher     Teacher? @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  room        Room?    @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  section     Section? @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+
+  @@index([teacherId, dayOfWeek])
+  @@index([roomId, dayOfWeek])
+  @@index([sectionId, dayOfWeek])
+  @@map("timetable_unavailability")
 }
