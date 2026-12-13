@@ -1,9 +1,9 @@
 import { prisma } from '../db/prisma.js';
 
-const studentSelect = (branchIds?: string[]) => ({
+const studentSelect = (branchIds?: string[], teacherId?: string | null) => ({
   id: true, collegeId: true, pin: true, fullName: true, createdAt: true, updatedAt: true,
   enrollments: {
-    ...(branchIds ? { where: { section: { branchId: { in: branchIds } } } } : {}),
+    ...((branchIds || teacherId) ? { where: { section: { ...(branchIds ? { branchId: { in: branchIds } } : {}), ...(teacherId ? { teachingAssignments: { some: { teacherId } } } : {}) } } } : {}),
     select: {
       id: true, academicYearId: true, sectionId: true, createdAt: true,
       academicYear: { select: { id: true, name: true } },
@@ -20,7 +20,7 @@ const studentSelect = (branchIds?: string[]) => ({
 
 export async function listStudents(input: {
   collegeId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[];
-  branchId?: string; academicYearId?: string; sectionId?: string; search?: string;
+  branchId?: string; academicYearId?: string; sectionId?: string; search?: string; teacherId?: string | null;
 }) {
   const allowedBranchIds = input.role === 'ADMIN'
     ? (input.branchId ? [input.branchId] : undefined)
@@ -36,23 +36,23 @@ export async function listStudents(input: {
       enrollments: { some: {
         ...(input.academicYearId ? { academicYearId: input.academicYearId } : {}),
         ...(input.sectionId ? { sectionId: input.sectionId } : {}),
-        ...(allowedBranchIds ? { section: { branchId: { in: allowedBranchIds } } } : {}),
+        ...((allowedBranchIds || input.teacherId) ? { section: { ...(allowedBranchIds ? { branchId: { in: allowedBranchIds } } : {}), ...(input.teacherId ? { teachingAssignments: { some: { teacherId: input.teacherId } } } : {}) } } : {}),
       } },
     },
     orderBy: [{ fullName: 'asc' }, { pin: 'asc' }],
-    select: studentSelect(allowedBranchIds),
+    select: studentSelect(allowedBranchIds, input.teacherId),
   });
 }
 
 export async function getStudent(input: {
-  collegeId: string; studentId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[];
+  collegeId: string; studentId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[]; teacherId?: string | null;
 }) {
   return prisma.student.findFirst({
     where: {
       id: input.studentId, collegeId: input.collegeId,
-      ...(input.role === 'ADMIN' ? {} : { enrollments: { some: { section: { branchId: { in: input.branchIds } } } } }),
+      ...(input.role === 'ADMIN' ? {} : { enrollments: { some: { section: { ...(input.role === 'HOD' ? { branchId: { in: input.branchIds } } : {}), ...(input.teacherId ? { teachingAssignments: { some: { teacherId: input.teacherId } } } : {}) } } } }),
     },
-    select: studentSelect(input.role === 'ADMIN' ? undefined : input.branchIds),
+    select: studentSelect(input.role === 'ADMIN' ? undefined : input.role === 'HOD' ? input.branchIds : undefined, input.role === 'TEACHER' ? input.teacherId : undefined),
   });
 }
 
