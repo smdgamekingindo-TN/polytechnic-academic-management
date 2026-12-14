@@ -82,8 +82,8 @@ export async function testAiConfiguration(collegeId: string) {
   const record = await prisma.collegeAiConfiguration.findUnique({ where: { collegeId } });
   if (!record || !record.enabled) return { kind: 'NOT_CONFIGURED' as const };
   const apiKey = decryptApiKey(record);
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(record.model)}?key=${encodeURIComponent(apiKey)}`;
-  const response = await fetch(endpoint, { method: 'GET', signal: AbortSignal.timeout(10_000) });
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(record.model)}`;
+  const response = await fetch(endpoint, { method: 'GET', headers: { 'x-goog-api-key': apiKey }, signal: AbortSignal.timeout(10_000) });
   if (!response.ok) return { kind: 'PROVIDER_REJECTED' as const, status: response.status };
   return { kind: 'OK' as const, model: record.model };
 }
