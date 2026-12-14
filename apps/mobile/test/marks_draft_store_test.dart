@@ -46,6 +46,54 @@ void main() {
     ]);
   });
 
+  test('caches and restores assessment data for the same teacher', () async {
+    await store.cacheSnapshot(
+      userId: 'teacher-1',
+      cacheKey: 'assessment-detail:assessment-1',
+      payload: {
+        'assessment': {'id': 'assessment-1', 'maxMarks': 25},
+        'students': [
+          {'id': 'student-1', 'fullName': 'Student One'},
+        ],
+      },
+    );
+
+    final cached = await store.cachedSnapshot(
+      userId: 'teacher-1',
+      cacheKey: 'assessment-detail:assessment-1',
+    ) as Map<String, dynamic>;
+    expect(cached['assessment']['id'], 'assessment-1');
+    expect(cached['students'], [
+      {'id': 'student-1', 'fullName': 'Student One'},
+    ]);
+    expect(
+      await store.cachedSnapshot(
+        userId: 'teacher-2',
+        cacheKey: 'assessment-detail:assessment-1',
+      ),
+      isNull,
+    );
+  });
+
+  test('replaces cached snapshots with the latest successful response', () async {
+    await store.cacheSnapshot(
+      userId: 'teacher-1',
+      cacheKey: 'assignments',
+      payload: [{'id': 'assignment-old'}],
+    );
+    await store.cacheSnapshot(
+      userId: 'teacher-1',
+      cacheKey: 'assignments',
+      payload: [{'id': 'assignment-new'}],
+    );
+
+    final cached = await store.cachedSnapshot(
+      userId: 'teacher-1',
+      cacheKey: 'assignments',
+    ) as List;
+    expect(cached, [{'id': 'assignment-new'}]);
+  });
+
   test('isolates drafts by teacher account', () async {
     await store.saveDraft(
       id: 'draft-1',
