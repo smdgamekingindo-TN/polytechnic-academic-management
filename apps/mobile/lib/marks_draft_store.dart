@@ -24,7 +24,7 @@ class MarksDraftStore {
     final db = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 1,
+        version: 2,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE marks_drafts (
@@ -43,6 +43,7 @@ class MarksDraftStore {
             CREATE TABLE marks_outbox (
               draft_id TEXT PRIMARY KEY,
               user_id TEXT NOT NULL,
+              assessment_id TEXT NOT NULL,
               idempotency_key TEXT NOT NULL UNIQUE,
               payload_json TEXT NOT NULL,
               state TEXT NOT NULL CHECK(state IN ('queued', 'blocked', 'synced')),
@@ -58,6 +59,19 @@ class MarksDraftStore {
           await db.execute(
             'CREATE INDEX marks_outbox_user_state ON marks_outbox(user_id, state)',
           );
+        },
+        onUpgrade: (db, oldVersion, newVersion) async {
+          if (oldVersion < 2) {
+            await db.execute('ALTER TABLE marks_outbox ADD COLUMN assessment_id TEXT');
+            await db.execute('''
+              UPDATE marks_outbox
+              SET assessment_id = (
+                SELECT assessment_id FROM marks_drafts
+                WHERE marks_drafts.id = marks_outbox.draft_id
+                  AND marks_drafts.user_id = marks_outbox.user_id
+              )
+            ''');
+          }
         },
       ),
     );
@@ -199,6 +213,7 @@ class MarksDraftStore {
         await tx.insert('marks_outbox', {
           'draft_id': draftId,
           'user_id': userId,
+          'assessment_id': draft['assessment_id'],
           'idempotency_key': idempotencyKey,
           'payload_json': payload,
           'state': 'queued',
@@ -236,6 +251,20 @@ class MarksDraftStore {
         "SELECT COUNT(*) AS count FROM marks_outbox WHERE user_id = ? AND state = 'blocked'",
         [userId],
       )).single['count']! as int;
+
+  Future<List<Map<String, dynamic>>> blockedForUser(String userId) async {
+    final rows = await (await database).query(
+      'marks_outbox',
+      where: 'user_id = ? AND state = ?',
+      whereArgs: [userId, 'blocked'],
+      orderBy: 'updated_at DESC',
+    );
+    return rows.map((row) => {
+      ...row,
+      'entries': (jsonDecode(row['payload_json']! as String) as List)
+          .cast<Map<String, dynamic>>(),
+    }).toList();
+  }
 
   Future<void> startAttempt({required String draftId, required String userId}) async {
     final now = DateTime.now().toUtc().toIso8601String();
