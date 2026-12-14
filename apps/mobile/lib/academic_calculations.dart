@@ -66,13 +66,18 @@ class AcademicCalculations {
       final maximum = component.maximum;
       final weight = component.weight;
 
-      if (!obtained.isFinite || !maximum.isFinite ||
-          maximum <= 0 || obtained < 0 || obtained > maximum) {
-        throw ArgumentError('Obtained marks must be between zero and a positive maximum.');
+      if (!obtained.isFinite ||
+          !maximum.isFinite ||
+          maximum <= 0 ||
+          obtained < 0 ||
+          obtained > maximum) {
+        throw ArgumentError(
+            'Obtained marks must be between zero and a positive maximum.');
       }
       if (weight != null) {
         if (!weight.isFinite || weight <= 0 || weight > 100) {
-          throw ArgumentError('Each weight must be greater than zero and at most 100.');
+          throw ArgumentError(
+              'Each weight must be greater than zero and at most 100.');
         }
         hasWeight = true;
         weightedTotal += (obtained / maximum) * weight;
@@ -84,7 +89,8 @@ class AcademicCalculations {
     }
 
     if (hasWeight && components.any((component) => component.weight == null)) {
-      throw ArgumentError('Enter a weight for every component or leave all weights blank.');
+      throw ArgumentError(
+          'Enter a weight for every component or leave all weights blank.');
     }
 
     return MarksCalculation(
@@ -101,10 +107,12 @@ class AcademicCalculations {
     required double targetPercentage,
   }) {
     if (conducted < 0 || attended < 0 || attended > conducted) {
-      throw ArgumentError('Attended classes must be between zero and conducted classes.');
+      throw ArgumentError(
+          'Attended classes must be between zero and conducted classes.');
     }
     if (!targetPercentage.isFinite ||
-        targetPercentage < 0 || targetPercentage > 100) {
+        targetPercentage < 0 ||
+        targetPercentage > 100) {
       throw ArgumentError('Target percentage must be between 0 and 100.');
     }
 

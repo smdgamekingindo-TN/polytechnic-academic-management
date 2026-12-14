@@ -75,23 +75,30 @@ void main() {
     );
   });
 
-  test('replaces cached snapshots with the latest successful response', () async {
+  test('replaces cached snapshots with the latest successful response',
+      () async {
     await store.cacheSnapshot(
       userId: 'teacher-1',
       cacheKey: 'assignments',
-      payload: [{'id': 'assignment-old'}],
+      payload: [
+        {'id': 'assignment-old'}
+      ],
     );
     await store.cacheSnapshot(
       userId: 'teacher-1',
       cacheKey: 'assignments',
-      payload: [{'id': 'assignment-new'}],
+      payload: [
+        {'id': 'assignment-new'}
+      ],
     );
 
     final cached = await store.cachedSnapshot(
       userId: 'teacher-1',
       cacheKey: 'assignments',
     ) as List;
-    expect(cached, [{'id': 'assignment-new'}]);
+    expect(cached, [
+      {'id': 'assignment-new'}
+    ]);
   });
 
   test('isolates drafts by teacher account', () async {
@@ -105,20 +112,25 @@ void main() {
     expect(await store.draftsForUser('teacher-2'), isEmpty);
   });
 
-  test('updates the pending draft for an assessment instead of duplicating it', () async {
+  test('updates the pending draft for an assessment instead of duplicating it',
+      () async {
     await store.saveDraft(
       id: 'draft-1',
       userId: 'teacher-1',
       assessmentId: 'assessment-1',
       maxMarks: 25,
-      entries: const [{'studentId': 'student-1', 'marks': 10}],
+      entries: const [
+        {'studentId': 'student-1', 'marks': 10}
+      ],
     );
     await store.saveDraft(
       id: 'new-id',
       userId: 'teacher-1',
       assessmentId: 'assessment-1',
       maxMarks: 25,
-      entries: const [{'studentId': 'student-1', 'marks': 18}],
+      entries: const [
+        {'studentId': 'student-1', 'marks': 18}
+      ],
     );
     final drafts = await store.draftsForUser('teacher-1');
     expect(drafts, hasLength(1));
@@ -148,19 +160,24 @@ void main() {
         userId: 'teacher-1',
         assessmentId: 'assessment-1',
         maxMarks: 25,
-        entries: const [{'studentId': 'student-1', 'marks': 26}],
+        entries: const [
+          {'studentId': 'student-1', 'marks': 26}
+        ],
       ),
       throwsArgumentError,
     );
   });
 
-  test('queues an immutable snapshot and keeps the same idempotency key', () async {
+  test('queues an immutable snapshot and keeps the same idempotency key',
+      () async {
     await store.saveDraft(
       id: 'draft-1',
       userId: 'teacher-1',
       assessmentId: 'assessment-1',
       maxMarks: 25,
-      entries: const [{'studentId': 'student-1', 'marks': 18}],
+      entries: const [
+        {'studentId': 'student-1', 'marks': 18}
+      ],
     );
     await store.enqueueForSubmission(
       draftId: 'draft-1',
@@ -174,7 +191,9 @@ void main() {
         userId: 'teacher-1',
         assessmentId: 'assessment-1',
         maxMarks: 25,
-        entries: const [{'studentId': 'student-1', 'marks': 19}],
+        entries: const [
+          {'studentId': 'student-1', 'marks': 19}
+        ],
       ),
       throwsStateError,
     );
@@ -193,7 +212,9 @@ void main() {
       userId: 'teacher-1',
       assessmentId: 'assessment-1',
       maxMarks: 25,
-      entries: const [{'studentId': 'student-1', 'marks': 18}],
+      entries: const [
+        {'studentId': 'student-1', 'marks': 18}
+      ],
     );
     await store.enqueueForSubmission(
       draftId: 'draft-1',
@@ -209,10 +230,14 @@ void main() {
     );
     expect(await store.pendingCount('teacher-1'), 0);
     expect(await store.blockedCount('teacher-1'), 1);
-    expect((await store.blockedForUser('teacher-1')).single['assessment_id'], 'assessment-1');
-    expect(await store.retryBlocked(draftId: 'draft-1', userId: 'teacher-2'), isFalse);
-    expect(await store.retryBlocked(draftId: 'draft-1', userId: 'teacher-1'), isTrue);
-    expect((await store.queuedForUser('teacher-1')).single['idempotency_key'], 'request-1');
+    expect((await store.blockedForUser('teacher-1')).single['assessment_id'],
+        'assessment-1');
+    expect(await store.retryBlocked(draftId: 'draft-1', userId: 'teacher-2'),
+        isFalse);
+    expect(await store.retryBlocked(draftId: 'draft-1', userId: 'teacher-1'),
+        isTrue);
+    expect((await store.queuedForUser('teacher-1')).single['idempotency_key'],
+        'request-1');
   });
 
   test('discarding a blocked upload keeps the local draft editable', () async {
@@ -221,7 +246,9 @@ void main() {
       userId: 'teacher-1',
       assessmentId: 'assessment-1',
       maxMarks: 25,
-      entries: const [{'studentId': 'student-1', 'marks': 18}],
+      entries: const [
+        {'studentId': 'student-1', 'marks': 18}
+      ],
     );
     await store.enqueueForSubmission(
       draftId: 'draft-1',
@@ -236,38 +263,48 @@ void main() {
       blocked: true,
     );
 
-    expect(await store.discardBlocked(draftId: 'draft-1', userId: 'teacher-2'), isFalse);
-    expect(await store.discardBlocked(draftId: 'draft-1', userId: 'teacher-1'), isTrue);
+    expect(await store.discardBlocked(draftId: 'draft-1', userId: 'teacher-2'),
+        isFalse);
+    expect(await store.discardBlocked(draftId: 'draft-1', userId: 'teacher-1'),
+        isTrue);
     expect(await store.blockedCount('teacher-1'), 0);
-    expect((await store.draftsForUser('teacher-1')).single['status'], 'pending');
+    expect(
+        (await store.draftsForUser('teacher-1')).single['status'], 'pending');
 
     await store.saveDraft(
       id: 'new-id',
       userId: 'teacher-1',
       assessmentId: 'assessment-1',
       maxMarks: 25,
-      entries: const [{'studentId': 'student-1', 'marks': 20}],
+      entries: const [
+        {'studentId': 'student-1', 'marks': 20}
+      ],
     );
     expect((await store.draftsForUser('teacher-1')).single['entries'], const [
       {'studentId': 'student-1', 'marks': 20},
     ]);
   });
 
-  test('marks a draft synced only after acknowledgement and prevents edits', () async {
+  test('marks a draft synced only after acknowledgement and prevents edits',
+      () async {
     await store.saveDraft(
       id: 'draft-1',
       userId: 'teacher-1',
       assessmentId: 'assessment-1',
       maxMarks: 25,
-      entries: const [{'studentId': 'student-1', 'marks': 18}],
+      entries: const [
+        {'studentId': 'student-1', 'marks': 18}
+      ],
     );
     await store.enqueueForSubmission(
       draftId: 'draft-1',
       userId: 'teacher-1',
       idempotencyKey: 'request-1',
     );
-    expect(await store.markSynced(draftId: 'draft-1', userId: 'teacher-2'), isFalse);
-    expect(await store.markSynced(draftId: 'draft-1', userId: 'teacher-1'), isTrue);
+    expect(await store.markSynced(draftId: 'draft-1', userId: 'teacher-2'),
+        isFalse);
+    expect(await store.markSynced(draftId: 'draft-1', userId: 'teacher-1'),
+        isTrue);
     expect((await store.draftsForUser('teacher-1')).single['status'], 'synced');
     await expectLater(
       store.saveDraft(
@@ -275,13 +312,17 @@ void main() {
         userId: 'teacher-1',
         assessmentId: 'assessment-1',
         maxMarks: 25,
-        entries: const [{'studentId': 'student-1', 'marks': 20}],
+        entries: const [
+          {'studentId': 'student-1', 'marks': 20}
+        ],
       ),
       throwsStateError,
     );
   });
 
-  test('recovers an interrupted marks submission after reopening the local database', () async {
+  test(
+      'recovers an interrupted marks submission after reopening the local database',
+      () async {
     await store.saveDraft(
       id: 'draft-restart-1',
       userId: 'teacher-1',
@@ -325,5 +366,4 @@ void main() {
     expect(retried.single['attempt_count'], 2);
     expect(retried.single['entries'], recovered.single['entries']);
   });
-
 }

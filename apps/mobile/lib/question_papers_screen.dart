@@ -145,13 +145,20 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
       if (cached != null && mounted) {
         final payload = Map<String, dynamic>.from(cached['payload'] as Map);
         setState(() {
-          _curriculums = (payload['curriculums'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _subjects = (payload['subjects'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _units = (payload['units'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _courseOutcomes = (payload['cos'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _questionBank = (payload['bank'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _patterns = (payload['patterns'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _papers = (payload['papers'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _curriculums = (payload['curriculums'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _subjects = (payload['subjects'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _units =
+              (payload['units'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _courseOutcomes =
+              (payload['cos'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _questionBank =
+              (payload['bank'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _patterns = (payload['patterns'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _papers =
+              (payload['papers'] as List<dynamic>).cast<Map<String, dynamic>>();
           _notice = 'Offline mode: showing cached question bank & papers.';
         });
       } else if (mounted) {
@@ -204,7 +211,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                       SizedBox(
                         width: 240,
                         child: DropdownButtonFormField<String>(
-                          value: _selectedCurriculumId,
+                          initialValue: _selectedCurriculumId,
                           decoration:
                               const InputDecoration(labelText: 'Curriculum'),
                           items: [
@@ -226,7 +233,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                       SizedBox(
                         width: 280,
                         child: DropdownButtonFormField<String>(
-                          value: _selectedSubjectId,
+                          initialValue: _selectedSubjectId,
                           decoration:
                               const InputDecoration(labelText: 'Subject'),
                           items: [
@@ -254,7 +261,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                         ),
                       if (_isAdmin && _selectedCurriculumId != null)
                         OutlinedButton.icon(
-                          onPressed: _busy ? null : _createCurriculumSubjectDialog,
+                          onPressed:
+                              _busy ? null : _createCurriculumSubjectDialog,
                           icon: const Icon(Icons.add),
                           label: const Text('Subject'),
                         ),
@@ -372,14 +380,16 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                 FilledButton.tonalIcon(
                   onPressed: _busy
                       ? null
-                      : () => _generatePaper(paper['id'] as String, useAi: false),
+                      : () =>
+                          _generatePaper(paper['id'] as String, useAi: false),
                   icon: const Icon(Icons.library_books_outlined),
                   label: const Text('Generate from Bank'),
                 ),
                 FilledButton.icon(
                   onPressed: _busy
                       ? null
-                      : () => _generatePaper(paper['id'] as String, useAi: true),
+                      : () =>
+                          _generatePaper(paper['id'] as String, useAi: true),
                   icon: const Icon(Icons.auto_awesome),
                   label: const Text('Generate with Gemini AI'),
                 ),
@@ -562,7 +572,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                             Expanded(
                               child: CheckboxListTile(
                                 value: _selectedUnitIds.contains(u['id']),
-                                title: Text('Unit ${u['number']}: ${u['title']}'),
+                                title:
+                                    Text('Unit ${u['number']}: ${u['title']}'),
                                 onChanged: (checked) => setState(() {
                                   if (checked == true) {
                                     _selectedUnitIds.add(u['id'] as String);
@@ -658,7 +669,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
       await _runAuth((t) => widget.api.generateQuestionPaper(
             t,
             paperId,
-            unitIds: _selectedUnitIds.isEmpty ? null : _selectedUnitIds.toList(),
+            unitIds:
+                _selectedUnitIds.isEmpty ? null : _selectedUnitIds.toList(),
             topicIds:
                 _selectedTopicIds.isEmpty ? null : _selectedTopicIds.toList(),
             useAi: useAi,
@@ -680,7 +692,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
       _error = null;
     });
     try {
-      await _runAuth((t) => widget.api.transitionQuestionPaper(t, paperId, action));
+      await _runAuth(
+          (t) => widget.api.transitionQuestionPaper(t, paperId, action));
       _notice = 'Paper status updated.';
       await _loadAll();
     } catch (e) {
@@ -709,7 +722,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
         content: SizedBox(
           width: 600,
           child: items.isEmpty
-              ? const Text('No questions in this version yet. Generate or add questions.')
+              ? const Text(
+                  'No questions in this version yet. Generate or add questions.')
               : ListView.builder(
                   shrinkWrap: true,
                   itemCount: items.length,
@@ -784,7 +798,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
         .cast<Map<String, dynamic>>();
     final buf = StringBuffer()
       ..writeln(paper['title'] ?? 'QUESTION PAPER')
-      ..writeln('Subject: ${paper['subject']?['code']} — ${paper['subject']?['name']}')
+      ..writeln(
+          'Subject: ${paper['subject']?['code']} — ${paper['subject']?['name']}')
       ..writeln('Version: v${latest?['version'] ?? 1}')
       ..writeln('=' * 60);
     for (var i = 0; i < items.length; i++) {
@@ -808,7 +823,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
     await Clipboard.setData(ClipboardData(text: text));
     if (mounted) {
       setState(() {
-        _notice = 'Question paper exported to $outPath (and copied to clipboard).';
+        _notice =
+            'Question paper exported to $outPath (and copied to clipboard).';
       });
     }
   }
@@ -896,176 +912,6 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
     titleCtrl.dispose();
   }
 
-  Future<void> _createCurriculumDialog() async {
-    final codeCtrl = TextEditingController(text: 'C-23');
-    final nameCtrl = TextEditingController(text: 'Diploma Curriculum');
-    final branches = await _runAuth(widget.api.listBranches);
-    if (!mounted) return;
-    final selectedBranches = <String>{
-      for (final b in branches) b['id'] as String,
-    };
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Create Curriculum'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(
-                  controller: codeCtrl,
-                  decoration: const InputDecoration(labelText: 'Code (e.g. C-23)'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Name'),
-                ),
-                const SizedBox(height: 8),
-                for (final b in branches)
-                  CheckboxListTile(
-                    dense: true,
-                    value: selectedBranches.contains(b['id']),
-                    title: Text('${b['code']} — ${b['name']}'),
-                    onChanged: (v) => setDialogState(() {
-                      if (v == true) {
-                        selectedBranches.add(b['id'] as String);
-                      } else {
-                        selectedBranches.remove(b['id']);
-                      }
-                    }),
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Create'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok == true) {
-      try {
-        final created = await _runAuth((t) => widget.api.createCurriculum(
-              t,
-              code: codeCtrl.text.trim(),
-              name: nameCtrl.text.trim(),
-              branchIds: selectedBranches.toList(),
-            ));
-        _selectedCurriculumId = created['id'] as String;
-        _selectedSubjectId = null;
-        await _loadAll();
-      } catch (e) {
-        if (mounted) setState(() => _error = e.toString());
-      }
-    }
-    codeCtrl.dispose();
-    nameCtrl.dispose();
-  }
-
-  Future<void> _createCurriculumSubjectDialog() async {
-    final branches = await _runAuth(widget.api.listBranches);
-    if (!mounted || branches.isEmpty || _selectedCurriculumId == null) return;
-    var branchId = branches.first['id'] as String;
-    var type = 'THEORY';
-    final semCtrl = TextEditingController(text: '1');
-    final codeCtrl = TextEditingController();
-    final nameCtrl = TextEditingController();
-
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDialogState) => AlertDialog(
-          title: const Text('Add Curriculum Subject'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                DropdownButtonFormField<String>(
-                  value: branchId,
-                  decoration: const InputDecoration(labelText: 'Branch'),
-                  items: [
-                    for (final b in branches)
-                      DropdownMenuItem(
-                        value: b['id'] as String,
-                        child: Text('${b['code']} — ${b['name']}'),
-                      ),
-                  ],
-                  onChanged: (v) => setDialogState(() => branchId = v!),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: semCtrl,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Semester (1-6)'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: codeCtrl,
-                  decoration: const InputDecoration(labelText: 'Subject Code'),
-                ),
-                const SizedBox(height: 8),
-                TextField(
-                  controller: nameCtrl,
-                  decoration: const InputDecoration(labelText: 'Subject Name'),
-                ),
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String>(
-                  value: type,
-                  decoration: const InputDecoration(labelText: 'Type'),
-                  items: const [
-                    DropdownMenuItem(value: 'THEORY', child: Text('Theory')),
-                    DropdownMenuItem(value: 'PRACTICAL', child: Text('Practical')),
-                  ],
-                  onChanged: (v) => setDialogState(() => type = v ?? 'THEORY'),
-                ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok == true) {
-      try {
-        final created = await _runAuth((t) => widget.api.createCurriculumSubject(
-              t,
-              _selectedCurriculumId!,
-              branchId: branchId,
-              semester: int.parse(semCtrl.text.trim()),
-              code: codeCtrl.text.trim(),
-              name: nameCtrl.text.trim(),
-              type: type,
-            ));
-        _selectedSubjectId = created['id'] as String;
-        await _loadAll();
-      } catch (e) {
-        if (mounted) setState(() => _error = e.toString());
-      }
-    }
-    semCtrl.dispose();
-    codeCtrl.dispose();
-    nameCtrl.dispose();
-  }
-
   Future<void> _addTopicDialog(String unitId) async {
     final numCtrl = TextEditingController(text: '1');
     final titleCtrl = TextEditingController();
@@ -1137,7 +983,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
               children: [
                 TextField(
                   controller: codeCtrl,
-                  decoration: const InputDecoration(labelText: 'Code (e.g. C-23)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Code (e.g. C-23)'),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -1212,7 +1059,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: branchId,
+                  initialValue: branchId,
                   decoration: const InputDecoration(labelText: 'Branch'),
                   items: [
                     for (final b in branches)
@@ -1227,7 +1074,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                 TextField(
                   controller: semCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Semester (1-6)'),
+                  decoration:
+                      const InputDecoration(labelText: 'Semester (1-6)'),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -1241,11 +1089,12 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: type,
+                  initialValue: type,
                   decoration: const InputDecoration(labelText: 'Type'),
                   items: const [
                     DropdownMenuItem(value: 'THEORY', child: Text('Theory')),
-                    DropdownMenuItem(value: 'PRACTICAL', child: Text('Practical')),
+                    DropdownMenuItem(
+                        value: 'PRACTICAL', child: Text('Practical')),
                   ],
                   onChanged: (v) => setDialogState(() => type = v ?? 'THEORY'),
                 ),
@@ -1267,15 +1116,16 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
     );
     if (ok == true) {
       try {
-        final created = await _runAuth((t) => widget.api.createCurriculumSubject(
-              t,
-              _selectedCurriculumId!,
-              branchId: branchId,
-              semester: int.parse(semCtrl.text.trim()),
-              code: codeCtrl.text.trim(),
-              name: nameCtrl.text.trim(),
-              type: type,
-            ));
+        final created =
+            await _runAuth((t) => widget.api.createCurriculumSubject(
+                  t,
+                  _selectedCurriculumId!,
+                  branchId: branchId,
+                  semester: int.parse(semCtrl.text.trim()),
+                  code: codeCtrl.text.trim(),
+                  name: nameCtrl.text.trim(),
+                  type: type,
+                ));
         _selectedSubjectId = created['id'] as String;
         await _loadAll();
       } catch (e) {
@@ -1308,7 +1158,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
               if (_patterns.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String?>(
-                  value: patternId,
+                  initialValue: patternId,
                   decoration: const InputDecoration(labelText: 'Paper Pattern'),
                   items: [
                     const DropdownMenuItem<String?>(
@@ -1329,7 +1179,8 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
               CheckboxListTile(
                 value: requiresHod,
                 title: const Text('Require optional HOD approval'),
-                onChanged: (v) => setDialogState(() => requiresHod = v ?? false),
+                onChanged: (v) =>
+                    setDialogState(() => requiresHod = v ?? false),
               ),
             ],
           ),
@@ -1382,11 +1233,12 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
               mainAxisSize: MainAxisSize.min,
               children: [
                 DropdownButtonFormField<String>(
-                  value: qType,
+                  initialValue: qType,
                   decoration: const InputDecoration(labelText: 'Question Type'),
                   items: const [
                     DropdownMenuItem(value: 'MCQ', child: Text('MCQ')),
-                    DropdownMenuItem(value: 'SHORT', child: Text('Short Answer')),
+                    DropdownMenuItem(
+                        value: 'SHORT', child: Text('Short Answer')),
                     DropdownMenuItem(value: 'LONG', child: Text('Long Answer')),
                   ],
                   onChanged: (v) => setDialogState(() => qType = v ?? 'SHORT'),
@@ -1415,7 +1267,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                 if (_courseOutcomes.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String?>(
-                    value: coId,
+                    initialValue: coId,
                     decoration:
                         const InputDecoration(labelText: 'Course Outcome'),
                     items: [

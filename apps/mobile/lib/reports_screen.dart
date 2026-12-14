@@ -221,7 +221,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
-                value: _selectedBranchId,
+                initialValue: _selectedBranchId,
                 decoration: const InputDecoration(labelText: 'Branch'),
                 items: [
                   for (final b in _branches)
@@ -240,7 +240,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
-                value: _selectedSectionId,
+                initialValue: _selectedSectionId,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [
                   for (final s in _sections)
@@ -379,8 +379,9 @@ class _ReportsScreenState extends State<ReportsScreen>
   }
 
   Widget _buildSemesterTab() {
-    final sections = (_semesterReport?['sections'] as List<dynamic>? ?? const [])
-        .cast<Map<String, dynamic>>();
+    final sections =
+        (_semesterReport?['sections'] as List<dynamic>? ?? const [])
+            .cast<Map<String, dynamic>>();
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -391,7 +392,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: 220,
               child: DropdownButtonFormField<String>(
-                value: _selectedYearId,
+                initialValue: _selectedYearId,
                 decoration: const InputDecoration(labelText: 'Academic Year'),
                 items: [
                   for (final y in _academicYears)
@@ -410,7 +411,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: 220,
               child: DropdownButtonFormField<String>(
-                value: _selectedSemesterId,
+                initialValue: _selectedSemesterId,
                 decoration: const InputDecoration(labelText: 'Semester'),
                 items: [
                   for (final s in _semesters)

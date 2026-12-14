@@ -92,9 +92,11 @@ class CsvHelper {
 
   static String? guessHeader(List<String> headers, List<String> candidates) {
     for (final candidate in candidates) {
-      final normalizedCandidate = candidate.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+      final normalizedCandidate =
+          candidate.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
       for (final header in headers) {
-        final normalizedHeader = header.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+        final normalizedHeader =
+            header.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
         if (normalizedHeader == normalizedCandidate ||
             normalizedHeader.contains(normalizedCandidate)) {
           return header;

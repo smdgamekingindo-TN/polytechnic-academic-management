@@ -106,7 +106,8 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(_error!, style: const TextStyle(color: Colors.red)),
+                        Text(_error!,
+                            style: const TextStyle(color: Colors.red)),
                         const SizedBox(height: 12),
                         FilledButton(
                           onPressed: _load,

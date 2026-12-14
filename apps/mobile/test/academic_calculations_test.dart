@@ -3,7 +3,8 @@ import 'package:pams_mobile/academic_calculations.dart';
 
 void main() {
   group('marks calculator', () {
-    test('calculates totals and percentage without assuming a grade formula', () {
+    test('calculates totals and percentage without assuming a grade formula',
+        () {
       final result = AcademicCalculations.calculateMarks(const [
         MarksComponent(obtained: 18, maximum: 20),
         MarksComponent(obtained: 42, maximum: 50),

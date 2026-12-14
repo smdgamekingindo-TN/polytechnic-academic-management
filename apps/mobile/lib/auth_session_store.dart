@@ -45,7 +45,8 @@ class AuthSessionStore {
         refreshToken is! String ||
         refreshExpiry is! String ||
         user is! Map) {
-      throw const FormatException('The API returned an incomplete auth session.');
+      throw const FormatException(
+          'The API returned an incomplete auth session.');
     }
 
     final accessExpiry = accessTokenExpiry(accessToken);

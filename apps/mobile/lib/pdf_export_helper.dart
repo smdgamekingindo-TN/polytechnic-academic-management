@@ -109,10 +109,8 @@ class PdfExportHelper {
     objects[1] = '<< /Type /Catalog /Pages 2 0 R >>';
     objects[2] =
         '<< /Type /Pages /Kids [${pageIds.map((id) => '$id 0 R').join(' ')}] /Count ${pageIds.length} >>';
-    objects[3] =
-        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
-    objects[4] =
-        '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
+    objects[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>';
+    objects[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>';
 
     final out = StringBuffer()..writeln('%PDF-1.4');
     final offsets = <int, int>{};

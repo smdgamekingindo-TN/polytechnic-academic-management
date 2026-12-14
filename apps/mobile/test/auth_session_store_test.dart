@@ -21,9 +21,11 @@ class MemorySecureStorage implements SecureStorageBackend {
 }
 
 String tokenWithExpiry(DateTime expiry) {
-  final payload = base64Url.encode(utf8.encode(
-    jsonEncode({'exp': expiry.millisecondsSinceEpoch ~/ 1000}),
-  )).replaceAll('=', '');
+  final payload = base64Url
+      .encode(utf8.encode(
+        jsonEncode({'exp': expiry.millisecondsSinceEpoch ~/ 1000}),
+      ))
+      .replaceAll('=', '');
   return 'header.$payload.signature';
 }
 
@@ -37,11 +39,15 @@ void main() {
   });
 
   test('saves and restores the complete session as one secure value', () async {
-    final accessToken = tokenWithExpiry(DateTime.now().toUtc().add(const Duration(minutes: 15)));
+    final accessToken = tokenWithExpiry(
+        DateTime.now().toUtc().add(const Duration(minutes: 15)));
     final response = {
       'accessToken': accessToken,
       'refreshToken': 'refresh-token-value',
-      'refreshTokenExpiresAt': DateTime.now().toUtc().add(const Duration(days: 30)).toIso8601String(),
+      'refreshTokenExpiresAt': DateTime.now()
+          .toUtc()
+          .add(const Duration(days: 30))
+          .toIso8601String(),
       'user': {'id': 'teacher-1', 'role': 'TEACHER'},
     };
 
@@ -65,7 +71,10 @@ void main() {
       store.save({
         'accessToken': 'not-a-jwt',
         'refreshToken': 'refresh-token-value',
-        'refreshTokenExpiresAt': DateTime.now().toUtc().add(const Duration(days: 30)).toIso8601String(),
+        'refreshTokenExpiresAt': DateTime.now()
+            .toUtc()
+            .add(const Duration(days: 30))
+            .toIso8601String(),
         'user': {'id': 'teacher-1', 'role': 'TEACHER'},
       }),
       throwsFormatException,
@@ -77,13 +86,15 @@ void main() {
     final now = DateTime.utc(2026, 12, 14, 10);
     expect(
       AuthSessionStore.accessTokenIsUsable({
-        'accessTokenExpiresAt': now.add(const Duration(seconds: 30)).toIso8601String(),
+        'accessTokenExpiresAt':
+            now.add(const Duration(seconds: 30)).toIso8601String(),
       }, now: now),
       isFalse,
     );
     expect(
       AuthSessionStore.accessTokenIsUsable({
-        'accessTokenExpiresAt': now.add(const Duration(minutes: 2)).toIso8601String(),
+        'accessTokenExpiresAt':
+            now.add(const Duration(minutes: 2)).toIso8601String(),
       }, now: now),
       isTrue,
     );

@@ -3,7 +3,8 @@ import 'package:pams_mobile/csv_helper.dart';
 
 void main() {
   test('parses quoted CSV cells and guesses student headers', () {
-    const csv = 'Student PIN,"Full Name"\r\n26CM001,"Rao, Asha"\r\n26CM002,Kiran\n';
+    const csv =
+        'Student PIN,"Full Name"\r\n26CM001,"Rao, Asha"\r\n26CM002,Kiran\n';
     final parsed = CsvHelper.parseWithHeaders(csv);
 
     expect(parsed.headers, ['Student PIN', 'Full Name']);

@@ -29,7 +29,8 @@ class MarksHomeScreen extends StatefulWidget {
   State<MarksHomeScreen> createState() => _MarksHomeScreenState();
 }
 
-class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingObserver {
+class _MarksHomeScreenState extends State<MarksHomeScreen>
+    with WidgetsBindingObserver {
   final _store = MarksDraftStore();
   final _uuid = const Uuid();
   final _titleController = TextEditingController();
@@ -111,7 +112,9 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       _error = null;
     });
     try {
-      if (_userId.isEmpty) throw StateError('The signed-in teacher account is missing its user ID.');
+      if (_userId.isEmpty)
+        throw StateError(
+            'The signed-in teacher account is missing its user ID.');
       late final List<Map<String, dynamic>> assignments;
       try {
         assignments = await _authenticated(widget.api.assignments);
@@ -128,12 +131,15 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
         );
         if (cached == null) rethrow;
         assignments = (cached as List).cast<Map<String, dynamic>>();
-        if (mounted) setState(() => _notice = 'Offline mode: showing your last saved teaching assignments.');
+        if (mounted)
+          setState(() => _notice =
+              'Offline mode: showing your last saved teaching assignments.');
       }
       if (!mounted) return;
       setState(() {
         _assignments = assignments;
-        _assignmentId = assignments.isEmpty ? null : assignments.first['id'] as String;
+        _assignmentId =
+            assignments.isEmpty ? null : assignments.first['id'] as String;
       });
       if (_assignmentId != null) await _loadAssessments();
       await _refreshOutbox();
@@ -167,11 +173,13 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
         );
         if (cached == null) rethrow;
         items = (cached as List).cast<Map<String, dynamic>>();
-        if (mounted) setState(() => _notice = 'Offline mode: showing saved assessments.');
+        if (mounted)
+          setState(() => _notice = 'Offline mode: showing saved assessments.');
       }
       if (!mounted) return;
       final target = preferredId ??
-          (_assessmentId != null && items.any((item) => item['id'] == _assessmentId)
+          (_assessmentId != null &&
+                  items.any((item) => item['id'] == _assessmentId)
               ? _assessmentId
               : (items.isEmpty ? null : items.first['id'] as String));
       setState(() {
@@ -230,7 +238,9 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
         final snapshot = cached as Map<String, dynamic>;
         detail = snapshot['assessment'] as Map<String, dynamic>;
         roster = (snapshot['students'] as List).cast<Map<String, dynamic>>();
-        if (mounted) setState(() => _notice = 'Offline mode: showing the last saved assessment and student roster.');
+        if (mounted)
+          setState(() => _notice =
+              'Offline mode: showing the last saved assessment and student roster.');
       }
       final savedEntries = (detail['entries'] as List<dynamic>? ?? [])
           .cast<Map<String, dynamic>>();
@@ -245,10 +255,13 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       }
       final drafts = await _store.draftsForUser(_userId);
       for (final draft in drafts) {
-        if (draft['assessment_id'] == assessmentId && draft['status'] == 'pending') {
-          for (final entry in (draft['entries'] as List).cast<Map<String, dynamic>>()) {
+        if (draft['assessment_id'] == assessmentId &&
+            draft['status'] == 'pending') {
+          for (final entry
+              in (draft['entries'] as List).cast<Map<String, dynamic>>()) {
             final id = entry['studentId'];
-            if (nextMarks.containsKey(id)) nextMarks[id as String] = entry['marks'].toString();
+            if (nextMarks.containsKey(id))
+              nextMarks[id as String] = entry['marks'].toString();
           }
           break;
         }
@@ -275,9 +288,13 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
     final category = _categoryController.text.trim();
     final maxMarks = double.tryParse(_maxMarksController.text.trim());
     if (assignment == null) return;
-    if (title.isEmpty || category.isEmpty || maxMarks == null ||
-        !maxMarks.isFinite || maxMarks <= 0) {
-      setState(() => _error = 'Enter a title, category and positive maximum marks value.');
+    if (title.isEmpty ||
+        category.isEmpty ||
+        maxMarks == null ||
+        !maxMarks.isFinite ||
+        maxMarks <= 0) {
+      setState(() =>
+          _error = 'Enter a title, category and positive maximum marks value.');
       return;
     }
     setState(() {
@@ -286,20 +303,23 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       _notice = null;
     });
     try {
-      final created = await _authenticated((token) => widget.api.createAssessment(
-            token,
-            assignment['id'] as String,
-            title: title,
-            category: category,
-            maxMarks: maxMarks,
-            assessmentDate: _dateController.text.trim().isEmpty
-                ? null
-                : _dateController.text.trim(),
-          ));
+      final created =
+          await _authenticated((token) => widget.api.createAssessment(
+                token,
+                assignment['id'] as String,
+                title: title,
+                category: category,
+                maxMarks: maxMarks,
+                assessmentDate: _dateController.text.trim().isEmpty
+                    ? null
+                    : _dateController.text.trim(),
+              ));
       _titleController.clear();
       _dateController.clear();
       await _loadAssessments(preferredId: created['id'] as String);
-      if (mounted) setState(() => _notice = 'Assessment created. Enter marks for the enrolled students.');
+      if (mounted)
+        setState(() => _notice =
+            'Assessment created. Enter marks for the enrolled students.');
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     } finally {
@@ -312,22 +332,27 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
     if (assessment == null) throw StateError('Select an assessment first.');
     final maxMarks = double.parse(assessment['maxMarks'].toString());
     final existing = <String, double>{
-      for (final item in (assessment['entries'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>())
+      for (final item in (assessment['entries'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>())
         item['studentId'] as String: double.parse(item['marks'].toString()),
     };
     return _students.map((student) {
       final id = student['id'] as String;
       final name = student['fullName'] as String;
       final raw = _marks[id]?.trim() ?? '';
-      if (raw.isEmpty) throw StateError('Enter marks for $name before submitting.');
+      if (raw.isEmpty)
+        throw StateError('Enter marks for $name before submitting.');
       final value = double.tryParse(raw);
       if (value == null || !value.isFinite || value < 0 || value > maxMarks) {
         throw StateError('Marks for $name must be between 0 and $maxMarks.');
       }
       final previous = existing[id];
       final reason = _reasons[id]?.trim();
-      if (previous != null && previous != value && (reason == null || reason.length < 3)) {
-        throw StateError('Provide a correction reason (at least 3 characters) for $name.');
+      if (previous != null &&
+          previous != value &&
+          (reason == null || reason.length < 3)) {
+        throw StateError(
+            'Provide a correction reason (at least 3 characters) for $name.');
       }
       return <String, dynamic>{
         'studentId': id,
@@ -342,11 +367,13 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
     if (assessment == null) throw StateError('Select an assessment first.');
     final entries = submitting
         ? _validatedEntries()
-        : _students.where((student) => (_marks[student['id']] ?? '').trim().isNotEmpty)
+        : _students
+            .where((student) => (_marks[student['id']] ?? '').trim().isNotEmpty)
             .map((student) => {
                   'studentId': student['id'],
                   'marks': double.parse(_marks[student['id']]!),
-                }).toList();
+                })
+            .toList();
     await _store.saveDraft(
       id: _uuid.v4(),
       userId: _userId,
@@ -355,7 +382,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       entries: entries,
     );
     final drafts = await _store.draftsForUser(_userId);
-    final draft = drafts.firstWhere((item) => item['assessment_id'] == assessment['id']);
+    final draft =
+        drafts.firstWhere((item) => item['assessment_id'] == assessment['id']);
     return draft['id'] as String;
   }
 
@@ -368,7 +396,9 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
     });
     try {
       await _saveLocalDraft(submitting: false);
-      if (mounted) setState(() => _notice = 'Marks draft saved on this device. It has not been submitted.');
+      if (mounted)
+        setState(() => _notice =
+            'Marks draft saved on this device. It has not been submitted.');
     } catch (error) {
       if (mounted) setState(() => _error = _message(error));
     } finally {
@@ -434,7 +464,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                 (item['entries'] as List).cast<Map<String, dynamic>>(),
                 clientRequestId: item['idempotency_key'] as String,
               ));
-          if (await _store.markSynced(draftId: draftId, userId: _userId)) synced++;
+          if (await _store.markSynced(draftId: draftId, userId: _userId))
+            synced++;
         } catch (error) {
           final blocked = error is ApiException &&
               [400, 404, 409, 422].contains(error.statusCode);
@@ -452,12 +483,15 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       }
       await _refreshOutbox();
       if (synced > 0) {
-        if (mounted) setState(() => _notice = '$synced marks submission(s) synchronized.');
+        if (mounted)
+          setState(() => _notice = '$synced marks submission(s) synchronized.');
         await _loadAssessmentDetail();
       } else if (retryError != null && mounted) {
-        setState(() => _notice = 'Marks remain safely queued on this device. Sync will retry when online. $retryError');
+        setState(() => _notice =
+            'Marks remain safely queued on this device. Sync will retry when online. $retryError');
       } else if (_blocked > 0 && mounted) {
-        setState(() => _notice = '$_blocked marks submission(s) need attention. Review the server error below.');
+        setState(() => _notice =
+            '$_blocked marks submission(s) need attention. Review the server error below.');
       }
     } finally {
       if (mounted) setState(() => _syncing = false);
@@ -465,7 +499,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
   }
 
   Future<void> _retryBlocked(String draftId) async {
-    final changed = await _store.retryBlocked(draftId: draftId, userId: _userId);
+    final changed =
+        await _store.retryBlocked(draftId: draftId, userId: _userId);
     if (changed) {
       await _refreshOutbox();
       await _syncQueued();
@@ -493,10 +528,13 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       ),
     );
     if (confirmed != true) return;
-    final changed = await _store.discardBlocked(draftId: draftId, userId: _userId);
+    final changed =
+        await _store.discardBlocked(draftId: draftId, userId: _userId);
     if (changed) {
       await _refreshOutbox();
-      if (mounted) setState(() => _notice = 'Rejected submission removed. The local marks draft is retained for editing.');
+      if (mounted)
+        setState(() => _notice =
+            'Rejected submission removed. The local marks draft is retained for editing.');
     }
   }
 
@@ -509,7 +547,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
     final assignment = _selectedAssignment;
     final isDraft = assessment?['status'] == 'DRAFT';
     final existing = <String, double>{
-      for (final item in (assessment?['entries'] as List<dynamic>? ?? []).cast<Map<String, dynamic>>())
+      for (final item in (assessment?['entries'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>())
         item['studentId'] as String: double.parse(item['marks'].toString()),
     };
     return Scaffold(
@@ -540,8 +579,10 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
               Card(
                 child: ListTile(
                   leading: const Icon(Icons.cloud_sync_outlined),
-                  title: Text('Marks sync · $_queued queued · $_blocked blocked'),
-                  subtitle: const Text('Queued marks are saved locally. Retrying sends the exact same saved entries.'),
+                  title:
+                      Text('Marks sync · $_queued queued · $_blocked blocked'),
+                  subtitle: const Text(
+                      'Queued marks are saved locally. Retrying sends the exact same saved entries.'),
                   trailing: _queued > 0
                       ? TextButton(
                           onPressed: _syncing ? null : _syncQueued,
@@ -553,17 +594,23 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
             for (final item in _blockedItems)
               Card(
                 child: ListTile(
-                  title: Text('Submission needs attention · ${item['assessment_id']}'),
-                  subtitle: Text(item['last_error'] as String? ?? 'The server rejected this submission.'),
+                  title: Text(
+                      'Submission needs attention · ${item['assessment_id']}'),
+                  subtitle: Text(item['last_error'] as String? ??
+                      'The server rejected this submission.'),
                   trailing: Wrap(
                     spacing: 4,
                     children: [
                       TextButton(
-                        onPressed: _syncing ? null : () => _retryBlocked(item['draft_id'] as String),
+                        onPressed: _syncing
+                            ? null
+                            : () => _retryBlocked(item['draft_id'] as String),
                         child: const Text('Retry'),
                       ),
                       TextButton(
-                        onPressed: _syncing ? null : () => _discardBlocked(item['draft_id'] as String),
+                        onPressed: _syncing
+                            ? null
+                            : () => _discardBlocked(item['draft_id'] as String),
                         child: const Text('Remove'),
                       ),
                     ],
@@ -571,38 +618,45 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                 ),
               ),
             if (_loading && _assignments.isEmpty)
-              const Center(child: Padding(
+              const Center(
+                  child: Padding(
                 padding: EdgeInsets.all(24),
                 child: CircularProgressIndicator(),
               )),
             if (!_loading && _assignments.isEmpty)
-              const _Message(text: 'No teaching assignments are available for this account.'),
+              const _Message(
+                  text:
+                      'No teaching assignments are available for this account.'),
             if (_assignments.isNotEmpty) ...[
               DropdownButtonFormField<String>(
                 key: ValueKey(_assignmentId),
                 initialValue: _assignmentId,
                 isExpanded: true,
-                decoration: const InputDecoration(labelText: 'Teaching assignment'),
+                decoration:
+                    const InputDecoration(labelText: 'Teaching assignment'),
                 items: _assignments.map((item) {
                   final subject = item['subject'] as Map<String, dynamic>;
                   final section = item['section'] as Map<String, dynamic>;
                   return DropdownMenuItem(
                     value: item['id'] as String,
-                    child: Text('${subject['code']} · ${section['name']} · ${subject['name']}',
+                    child: Text(
+                        '${subject['code']} · ${section['name']} · ${subject['name']}',
                         overflow: TextOverflow.ellipsis),
                   );
                 }).toList(),
-                onChanged: _busy ? null : (value) {
-                  if (value == null) return;
-                  setState(() {
-                    _assignmentId = value;
-                    _assessmentId = null;
-                    _assessment = null;
-                    _students = [];
-                    _marks.clear();
-                  });
-                  _loadAssessments();
-                },
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        if (value == null) return;
+                        setState(() {
+                          _assignmentId = value;
+                          _assessmentId = null;
+                          _assessment = null;
+                          _students = [];
+                          _marks.clear();
+                        });
+                        _loadAssessments();
+                      },
               ),
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
@@ -610,14 +664,19 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                 initialValue: _assessmentId,
                 isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Assessment'),
-                items: _assessments.map((item) => DropdownMenuItem(
-                  value: item['id'] as String,
-                  child: Text('${item['title']} · ${item['status']}', overflow: TextOverflow.ellipsis),
-                )).toList(),
-                onChanged: _busy ? null : (value) {
-                  setState(() => _assessmentId = value);
-                  if (value != null) _loadAssessmentDetail();
-                },
+                items: _assessments
+                    .map((item) => DropdownMenuItem(
+                          value: item['id'] as String,
+                          child: Text('${item['title']} · ${item['status']}',
+                              overflow: TextOverflow.ellipsis),
+                        ))
+                    .toList(),
+                onChanged: _busy
+                    ? null
+                    : (value) {
+                        setState(() => _assessmentId = value);
+                        if (value != null) _loadAssessmentDetail();
+                      },
               ),
               const SizedBox(height: 16),
               Card(
@@ -626,15 +685,37 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Create assessment', style: Theme.of(context).textTheme.titleMedium),
+                      Text('Create assessment',
+                          style: Theme.of(context).textTheme.titleMedium),
                       const SizedBox(height: 10),
-                      TextField(controller: _titleController, enabled: !_busy, decoration: const InputDecoration(labelText: 'Assessment title')),
+                      TextField(
+                          controller: _titleController,
+                          enabled: !_busy,
+                          decoration: const InputDecoration(
+                              labelText: 'Assessment title')),
                       const SizedBox(height: 8),
-                      TextField(controller: _categoryController, enabled: !_busy, decoration: const InputDecoration(labelText: 'Category')),
+                      TextField(
+                          controller: _categoryController,
+                          enabled: !_busy,
+                          decoration:
+                              const InputDecoration(labelText: 'Category')),
                       const SizedBox(height: 8),
-                      TextField(controller: _maxMarksController, enabled: !_busy, keyboardType: const TextInputType.numberWithOptions(decimal: true), decoration: const InputDecoration(labelText: 'Maximum marks')),
+                      TextField(
+                          controller: _maxMarksController,
+                          enabled: !_busy,
+                          keyboardType: const TextInputType.numberWithOptions(
+                              decimal: true),
+                          decoration: const InputDecoration(
+                              labelText: 'Maximum marks')),
                       const SizedBox(height: 8),
-                      TextField(controller: _dateController, enabled: !_busy, readOnly: true, decoration: const InputDecoration(labelText: 'Assessment date (optional)', suffixIcon: Icon(Icons.calendar_today)), onTap: _pickDate),
+                      TextField(
+                          controller: _dateController,
+                          enabled: !_busy,
+                          readOnly: true,
+                          decoration: const InputDecoration(
+                              labelText: 'Assessment date (optional)',
+                              suffixIcon: Icon(Icons.calendar_today)),
+                          onTap: _pickDate),
                       const SizedBox(height: 10),
                       FilledButton(
                         onPressed: _busy ? null : _createAssessment,
@@ -646,7 +727,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
               ),
               if (assignment != null) ...[
                 const SizedBox(height: 12),
-                Text('${(assignment['subject'] as Map)['name']} · ${(assignment['section'] as Map)['name']}',
+                Text(
+                    '${(assignment['subject'] as Map)['name']} · ${(assignment['section'] as Map)['name']}',
                     style: Theme.of(context).textTheme.titleMedium),
               ],
               if (assessment != null) ...[
@@ -658,11 +740,14 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(children: [
-                          Expanded(child: Text(assessment['title'] as String,
-                              style: Theme.of(context).textTheme.titleLarge)),
+                          Expanded(
+                              child: Text(assessment['title'] as String,
+                                  style:
+                                      Theme.of(context).textTheme.titleLarge)),
                           Chip(label: Text(assessment['status'] as String)),
                         ]),
-                        Text('${assessment['category']} · Maximum ${assessment['maxMarks']} marks'),
+                        Text(
+                            '${assessment['category']} · Maximum ${assessment['maxMarks']} marks'),
                         const SizedBox(height: 8),
                         Wrap(
                           spacing: 8,
@@ -671,7 +756,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                             FilterChip(
                               label: const Text('Missing only'),
                               selected: _missingOnly,
-                              onSelected: (v) => setState(() => _missingOnly = v),
+                              onSelected: (v) =>
+                                  setState(() => _missingOnly = v),
                             ),
                             OutlinedButton.icon(
                               onPressed: () => _showAuditHistory(assessment),
@@ -679,13 +765,19 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                               label: const Text('Audit History'),
                             ),
                             OutlinedButton.icon(
-                              onPressed: _busy ? null : () => _exportCsv(assessment['id'] as String),
+                              onPressed: _busy
+                                  ? null
+                                  : () =>
+                                      _exportCsv(assessment['id'] as String),
                               icon: const Icon(Icons.download_outlined),
                               label: const Text('Export CSV'),
                             ),
                             if (isDraft && _canFinalize)
                               FilledButton.tonalIcon(
-                                onPressed: _busy ? null : () => _finalizeAssessment(assessment['id'] as String),
+                                onPressed: _busy
+                                    ? null
+                                    : () => _finalizeAssessment(
+                                        assessment['id'] as String),
                                 icon: const Icon(Icons.lock_outline),
                                 label: const Text('Finalize'),
                               ),
@@ -693,8 +785,12 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                         ),
                         const SizedBox(height: 12),
                         if (_students.isEmpty)
-                          const _Message(text: 'No students are enrolled in this section.'),
-                        for (final student in _students.where((s) => !_missingOnly || (_marks[s['id']] ?? '').trim().isEmpty))
+                          const _Message(
+                              text:
+                                  'No students are enrolled in this section.'),
+                        for (final student in _students.where((s) =>
+                            !_missingOnly ||
+                            (_marks[s['id']] ?? '').trim().isEmpty))
                           _MarkEntryTile(
                             student: student,
                             assessmentId: assessment['id'] as String,
@@ -702,8 +798,10 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                             previous: existing[student['id'] as String],
                             reason: _reasons[student['id']] ?? '',
                             enabled: isDraft && !_busy,
-                            onChanged: (value) => setState(() => _marks[student['id'] as String] = value),
-                            onReasonChanged: (value) => setState(() => _reasons[student['id'] as String] = value),
+                            onChanged: (value) => setState(
+                                () => _marks[student['id'] as String] = value),
+                            onReasonChanged: (value) => setState(() =>
+                                _reasons[student['id'] as String] = value),
                           ),
                         if (isDraft) ...[
                           const SizedBox(height: 12),
@@ -713,7 +811,9 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                             label: const Text('Save offline draft'),
                           ),
                           FilledButton.icon(
-                            onPressed: _busy || _students.isEmpty ? null : _submitMarks,
+                            onPressed: _busy || _students.isEmpty
+                                ? null
+                                : _submitMarks,
                             icon: const Icon(Icons.cloud_upload_outlined),
                             label: Text(_busy ? 'Saving…' : 'Submit marks'),
                           ),
@@ -726,7 +826,9 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                 const _Message(text: 'No assessments yet. Create one above.'),
             ],
             const SizedBox(height: 20),
-            const _Message(text: 'Marks remain editable only while an assessment is in DRAFT. Finalized assessments are read-only. No pass marks or grade formula is assumed.'),
+            const _Message(
+                text:
+                    'Marks remain editable only while an assessment is in DRAFT. Finalized assessments are read-only. No pass marks or grade formula is assumed.'),
           ],
         ),
       ),
@@ -761,7 +863,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       _notice = null;
     });
     try {
-      await _authenticated((t) => widget.api.finalizeAssessment(t, assessmentId));
+      await _authenticated(
+          (t) => widget.api.finalizeAssessment(t, assessmentId));
       await _loadAssessmentDetail();
       if (mounted) setState(() => _notice = 'Assessment finalized and locked.');
     } catch (e) {
@@ -844,7 +947,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       await Clipboard.setData(ClipboardData(text: csv));
       if (mounted) {
         setState(
-          () => _notice = 'Exported marks CSV to $outPath (and copied to clipboard).',
+          () => _notice =
+              'Exported marks CSV to $outPath (and copied to clipboard).',
         );
       }
     } catch (e) {
@@ -904,7 +1008,8 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       title: Text('${s['pin']} — ${s['fullName']}'),
-                      subtitle: Text('Missing assessments: ${s['missingCount']}'),
+                      subtitle:
+                          Text('Missing assessments: ${s['missingCount']}'),
                       trailing: Text(
                         '${s['totalObtained']}/${s['totalMaximum']} (${s['percentage']}%)',
                         style: const TextStyle(fontWeight: FontWeight.bold),
@@ -971,14 +1076,16 @@ class _MarkEntryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final name = student['fullName'] as String;
     final pin = student['pin'] as String;
-    final changed = previous != null && value.trim().isNotEmpty &&
+    final changed = previous != null &&
+        value.trim().isNotEmpty &&
         double.tryParse(value) != previous;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('$name · $pin', style: const TextStyle(fontWeight: FontWeight.w600)),
+          Text('$name · $pin',
+              style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           TextFormField(
             key: ValueKey('mark-$assessmentId-${student['id']}'),
@@ -997,7 +1104,8 @@ class _MarkEntryTile extends StatelessWidget {
               key: ValueKey('reason-$assessmentId-${student['id']}'),
               initialValue: reason,
               enabled: enabled,
-              decoration: const InputDecoration(labelText: 'Correction reason (required)'),
+              decoration: const InputDecoration(
+                  labelText: 'Correction reason (required)'),
               onChanged: onReasonChanged,
             ),
           ],
@@ -1018,7 +1126,8 @@ class _Message extends StatelessWidget {
         color: error ? Colors.red.shade50 : null,
         child: Padding(
           padding: const EdgeInsets.all(12),
-          child: Text(text, style: TextStyle(color: error ? Colors.red.shade900 : null)),
+          child: Text(text,
+              style: TextStyle(color: error ? Colors.red.shade900 : null)),
         ),
       );
 }

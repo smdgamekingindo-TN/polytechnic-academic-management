@@ -1,7 +1,6 @@
 // Flutter 3.50 temporarily deprecates the stable Material library during its
 // package transition. Keep the supported Flutter SDK widgets until the
 // replacement package is stable and compatible with this application.
-import 'dart:convert';
 import 'dart:io' show Platform;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -101,13 +100,15 @@ class _PamsHomePageState extends State<PamsHomePage> {
         final refreshExpiry = DateTime.tryParse(
           stored['refreshTokenExpiresAt'] as String? ?? '',
         );
-        if (refreshExpiry == null || !refreshExpiry.isAfter(DateTime.now().toUtc())) {
+        if (refreshExpiry == null ||
+            !refreshExpiry.isAfter(DateTime.now().toUtc())) {
           await widget.sessionStore.clear();
           return;
         }
         try {
           session = await _api.refreshSession(stored['refreshToken'] as String);
-          if (!allowedRoles.contains((session['user'] as Map<String, dynamic>)['role'])) {
+          if (!allowedRoles
+              .contains((session['user'] as Map<String, dynamic>)['role'])) {
             await widget.sessionStore.clear();
             return;
           }
@@ -116,11 +117,13 @@ class _PamsHomePageState extends State<PamsHomePage> {
           if (error.statusCode == 401) {
             await widget.sessionStore.clear();
           } else {
-            _restoreError = 'Could not refresh your session. Check your connection and sign in again.';
+            _restoreError =
+                'Could not refresh your session. Check your connection and sign in again.';
           }
           return;
         } catch (_) {
-          _restoreError = 'Could not refresh your session. Check your connection and sign in again.';
+          _restoreError =
+              'Could not refresh your session. Check your connection and sign in again.';
           return;
         }
       }
@@ -133,7 +136,8 @@ class _PamsHomePageState extends State<PamsHomePage> {
         _user = Map<String, dynamic>.from(session['user'] as Map);
       });
     } catch (_) {
-      _restoreError = 'Secure session storage could not be accessed. Sign in again.';
+      _restoreError =
+          'Secure session storage could not be accessed. Sign in again.';
     } finally {
       if (mounted) setState(() => _restoringSession = false);
     }
@@ -452,7 +456,8 @@ class AttendanceHome extends StatefulWidget {
   State<AttendanceHome> createState() => _AttendanceHomeState();
 }
 
-class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObserver {
+class _AttendanceHomeState extends State<AttendanceHome>
+    with WidgetsBindingObserver {
   final _draftStore = AttendanceDraftStore();
   final _uuid = const Uuid();
   final _searchController = TextEditingController();
@@ -544,7 +549,8 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
       try {
         await _draftStore.cacheAssignments(userId: userId, assignments: items);
       } catch (_) {
-        _rosterNotice = 'Assignments loaded online, but the local cache could not be updated.';
+        _rosterNotice =
+            'Assignments loaded online, but the local cache could not be updated.';
       }
       if (!mounted) return;
       setState(() {
@@ -574,15 +580,18 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
       final cachedAt = DateTime.parse(cached['cachedAt'] as String).toLocal();
       setState(() {
         _assignments = (cached['items'] as List).cast<Map<String, dynamic>>();
-        _assignmentId = _assignments.isEmpty ? null : _assignments.first['id'] as String;
-        _rosterNotice = 'Offline mode · assignments cached ${_formatCacheTime(cachedAt)}.';
+        _assignmentId =
+            _assignments.isEmpty ? null : _assignments.first['id'] as String;
+        _rosterNotice =
+            'Offline mode · assignments cached ${_formatCacheTime(cachedAt)}.';
       });
     }
     if (_assignmentId != null) await _loadSelected();
     await _refreshOutboxCounts();
     await _syncPendingOutbox();
     if (_assignments.isEmpty && mounted && _error == null) {
-      setState(() => _error = 'No teaching assignments are available for this account.');
+      setState(() =>
+          _error = 'No teaching assignments are available for this account.');
     }
     if (mounted) setState(() => _loading = false);
   }
@@ -673,18 +682,19 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
         );
         if (cached != null) {
           sessions = (cached['items'] as List).cast<Map<String, dynamic>>();
-          final cachedAt = DateTime.parse(cached['cachedAt'] as String).toLocal();
+          final cachedAt =
+              DateTime.parse(cached['cachedAt'] as String).toLocal();
           if (mounted) {
             setState(() => _rosterNotice = [
-              _rosterNotice,
-              'Offline session history · last refreshed ${_formatCacheTime(cachedAt)}.',
-            ].whereType<String>().join(' '));
+                  _rosterNotice,
+                  'Offline session history · last refreshed ${_formatCacheTime(cachedAt)}.',
+                ].whereType<String>().join(' '));
           }
         } else if (mounted) {
           setState(() => _rosterNotice = [
-            _rosterNotice,
-            'Saved registers are unavailable offline.',
-          ].whereType<String>().join(' '));
+                _rosterNotice,
+                'Saved registers are unavailable offline.',
+              ].whereType<String>().join(' '));
         }
       }
     }
@@ -718,7 +728,8 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
   Future<void> _retryBlockedSubmission(String draftId) async {
     final userId = widget.user['id'] as String?;
     if (userId == null || _syncingOutbox) return;
-    final changed = await _draftStore.retryBlockedOutbox(draftId: draftId, userId: userId);
+    final changed =
+        await _draftStore.retryBlockedOutbox(draftId: draftId, userId: userId);
     if (!changed) return;
     await _refreshOutboxCounts();
     await _syncPendingOutbox();
@@ -753,11 +764,13 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
   Future<void> _discardBlockedSubmission(String draftId) async {
     final userId = widget.user['id'] as String?;
     if (userId == null) return;
-    final changed = await _draftStore.discardBlockedOutbox(draftId: draftId, userId: userId);
+    final changed = await _draftStore.discardBlockedOutbox(
+        draftId: draftId, userId: userId);
     if (!changed) return;
     await _refreshOutboxCounts();
     if (mounted) {
-      setState(() => _notice = 'Failed submission removed. Its local draft is retained; review or edit the marks before submitting again.');
+      setState(() => _notice =
+          'Failed submission removed. Its local draft is retained; review or edit the marks before submitting again.');
     }
   }
 
@@ -809,12 +822,15 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
       }
       await _refreshOutboxCounts();
       if (synced > 0 && mounted) {
-        setState(() => _notice = '$synced attendance register(s) synchronized.');
+        setState(
+            () => _notice = '$synced attendance register(s) synchronized.');
         await _loadSelected();
       } else if (retryError != null && mounted) {
-        setState(() => _notice = 'Saved locally. Sync will retry when the connection is available. $retryError');
+        setState(() => _notice =
+            'Saved locally. Sync will retry when the connection is available. $retryError');
       } else if (_blockedSyncCount > 0 && mounted) {
-        setState(() => _notice = '$_blockedSyncCount register(s) need attention and were not retried automatically.');
+        setState(() => _notice =
+            '$_blockedSyncCount register(s) need attention and were not retried automatically.');
       }
       return synced;
     } finally {
@@ -874,8 +890,8 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
       });
     } catch (e) {
       if (mounted) {
-        setState(() =>
-            _error = 'Could not restore local draft: ${_message(e)}');
+        setState(
+            () => _error = 'Could not restore local draft: ${_message(e)}');
       }
     }
   }
@@ -909,8 +925,7 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
       }
     } catch (e) {
       if (mounted) {
-        setState(() =>
-            _error = 'Could not save local draft: ${_message(e)}');
+        setState(() => _error = 'Could not save local draft: ${_message(e)}');
       }
     } finally {
       if (mounted) setState(() => _saving = false);
@@ -932,7 +947,8 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
           .toList();
       final userId = widget.user['id'] as String?;
       if (userId == null) {
-        throw StateError('The signed-in teacher account is missing its user ID.');
+        throw StateError(
+            'The signed-in teacher account is missing its user ID.');
       }
       await _draftStore.enqueueDraftForSubmission(
         id: _uuid.v4(),
@@ -945,7 +961,8 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
       await _refreshOutboxCounts();
       final synced = await _syncPendingOutbox();
       if (synced == 0 && mounted && _queuedSyncCount > 0) {
-        setState(() => _notice = 'Attendance is safely queued on this device and will retry when you refresh or submit again.');
+        setState(() => _notice =
+            'Attendance is safely queued on this device and will retry when you refresh or submit again.');
       }
     } catch (e) {
       if (mounted) setState(() => _error = _message(e));
@@ -1046,20 +1063,27 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
               if (_queuedSyncCount > 0 || _blockedSyncCount > 0)
                 Card(
                   child: ListTile(
-                    leading: Icon(_blockedSyncCount > 0 ? Icons.warning_amber_rounded : Icons.cloud_sync_outlined),
-                    title: Text('Attendance sync · $_queuedSyncCount queued · $_blockedSyncCount blocked'),
-                    subtitle: const Text('Queued registers are stored locally and use the same request key on every retry.'),
+                    leading: Icon(_blockedSyncCount > 0
+                        ? Icons.warning_amber_rounded
+                        : Icons.cloud_sync_outlined),
+                    title: Text(
+                        'Attendance sync · $_queuedSyncCount queued · $_blockedSyncCount blocked'),
+                    subtitle: const Text(
+                        'Queued registers are stored locally and use the same request key on every retry.'),
                     trailing: _queuedSyncCount > 0
                         ? OutlinedButton(
-                            onPressed: _syncingOutbox ? null : _syncPendingOutbox,
-                            child: Text(_syncingOutbox ? 'Syncing…' : 'Sync now'),
+                            onPressed:
+                                _syncingOutbox ? null : _syncPendingOutbox,
+                            child:
+                                Text(_syncingOutbox ? 'Syncing…' : 'Sync now'),
                           )
                         : null,
                   ),
                 ),
               if (_blockedOutbox.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text('Submissions needing attention', style: Theme.of(context).textTheme.titleMedium),
+                Text('Submissions needing attention',
+                    style: Theme.of(context).textTheme.titleMedium),
                 const SizedBox(height: 8),
                 for (final item in _blockedOutbox)
                   Card(
@@ -1068,23 +1092,30 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text('Attendance · ${item['attendance_date']}', style: Theme.of(context).textTheme.titleSmall),
+                          Text('Attendance · ${item['attendance_date']}',
+                              style: Theme.of(context).textTheme.titleSmall),
                           const SizedBox(height: 4),
-                          Text(item['last_error'] as String? ?? 'The server rejected this submission.'),
+                          Text(item['last_error'] as String? ??
+                              'The server rejected this submission.'),
                           const SizedBox(height: 8),
-                          const Text('Retry sends the exact same saved marks and request key. Remove failed submission keeps the draft so you can edit it and submit with a new request key.'),
+                          const Text(
+                              'Retry sends the exact same saved marks and request key. Remove failed submission keeps the draft so you can edit it and submit with a new request key.'),
                           const SizedBox(height: 8),
                           Wrap(
                             spacing: 8,
                             runSpacing: 4,
                             children: [
                               OutlinedButton(
-                                onPressed: _syncingOutbox ? null : () => _retryBlockedSubmission(item['draft_id'] as String),
+                                onPressed: _syncingOutbox
+                                    ? null
+                                    : () => _retryBlockedSubmission(
+                                        item['draft_id'] as String),
                                 child: const Text('Retry unchanged'),
                               ),
                               TextButton(
-                                onPressed: () => _confirmDiscardBlockedSubmission(
-                                    item['draft_id'] as String),
+                                onPressed: () =>
+                                    _confirmDiscardBlockedSubmission(
+                                        item['draft_id'] as String),
                                 child: const Text('Remove failed submission'),
                               ),
                             ],
@@ -1173,8 +1204,8 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                               Padding(
                                 padding: const EdgeInsets.only(bottom: 8),
                                 child: Chip(
-                                  avatar: const Icon(Icons.info_outline,
-                                      size: 18),
+                                  avatar:
+                                      const Icon(Icons.info_outline, size: 18),
                                   label: Text(
                                     'Register already saved for $_date',
                                   ),
@@ -1229,8 +1260,8 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                                 _filteredStudents.isEmpty)
                               const Padding(
                                   padding: EdgeInsets.all(16),
-                                  child: Text(
-                                      'No students match your search.')),
+                                  child:
+                                      Text('No students match your search.')),
                             ..._filteredStudents.map((student) {
                               final id = student['id'] as String;
                               final markedPresent =
@@ -1289,9 +1320,8 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                               const SizedBox(width: 10),
                               Expanded(
                                   child: FilledButton.icon(
-                                onPressed: _saving || _students.isEmpty
-                                    ? null
-                                    : _save,
+                                onPressed:
+                                    _saving || _students.isEmpty ? null : _save,
                                 icon: const Icon(Icons.cloud_upload_outlined),
                                 label: Text(
                                     _saving ? 'Saving…' : 'Submit attendance'),
@@ -1338,9 +1368,14 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                         children: [
                           Text(
                             'Needs review · $_blockedSyncCount',
-                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            style: Theme.of(context)
+                                .textTheme
+                                .titleSmall
+                                ?.copyWith(
                                   fontWeight: FontWeight.bold,
-                                  color: Theme.of(context).colorScheme.onErrorContainer,
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onErrorContainer,
                                 ),
                           ),
                           const SizedBox(height: 4),
@@ -1350,8 +1385,10 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                           const SizedBox(height: 8),
                           ..._blockedOutbox.map((item) {
                             final draftId = item['draft_id'] as String;
-                            final date = (item['attendance_date'] as String? ?? '')
-                                .split('T').first;
+                            final date =
+                                (item['attendance_date'] as String? ?? '')
+                                    .split('T')
+                                    .first;
                             final reason = item['last_error'] as String? ??
                                 'No server reason was recorded.';
                             return Padding(
@@ -1359,7 +1396,9 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(date, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  Text(date,
+                                      style: const TextStyle(
+                                          fontWeight: FontWeight.w600)),
                                   Text(reason),
                                   Wrap(
                                     spacing: 8,
@@ -1367,14 +1406,18 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                                       TextButton.icon(
                                         onPressed: _syncingOutbox
                                             ? null
-                                            : () => _retryBlockedSubmission(draftId),
+                                            : () => _retryBlockedSubmission(
+                                                draftId),
                                         icon: const Icon(Icons.refresh),
-                                        label: const Text('Retry exact submission'),
+                                        label: const Text(
+                                            'Retry exact submission'),
                                       ),
                                       TextButton.icon(
                                         onPressed: _syncingOutbox
                                             ? null
-                                            : () => _confirmDiscardBlockedSubmission(draftId),
+                                            : () =>
+                                                _confirmDiscardBlockedSubmission(
+                                                    draftId),
                                         icon: const Icon(Icons.delete_outline),
                                         label: const Text('Remove queue entry'),
                                       ),
@@ -1389,7 +1432,9 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                     ),
                   ),
                 ],
-                if (_queuedSyncCount == 0 && _blockedSyncCount == 0 && !_syncingOutbox)
+                if (_queuedSyncCount == 0 &&
+                    _blockedSyncCount == 0 &&
+                    !_syncingOutbox)
                   const _MessageCard(
                     text: 'No attendance submissions are waiting to sync.',
                   ),
@@ -1575,9 +1620,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                 : Colors.red.shade50),
                         const SizedBox(width: 8),
                         OutlinedButton(
-                          onPressed: _busy
-                              ? null
-                              : () => _showCorrectionSheet(record),
+                          onPressed:
+                              _busy ? null : () => _showCorrectionSheet(record),
                           child: const Text('Correct'),
                         ),
                       ]),

@@ -176,15 +176,24 @@ class _TimetableScreenState extends State<TimetableScreen>
       if (cached != null && mounted) {
         final payload = Map<String, dynamic>.from(cached['payload'] as Map);
         setState(() {
-          _branches = (payload['branches'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _assignments = (payload['assignments'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _teachers = (payload['teachers'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _rooms = (payload['rooms'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _scheduleDays = (payload['days'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _periodSlots = (payload['slots'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _unavailability = (payload['unavailability'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _sections = (payload['sections'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _versions = (payload['versions'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _branches = (payload['branches'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _assignments = (payload['assignments'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _teachers = (payload['teachers'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _rooms =
+              (payload['rooms'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _scheduleDays =
+              (payload['days'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _periodSlots =
+              (payload['slots'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _unavailability = (payload['unavailability'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _sections = (payload['sections'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _versions = (payload['versions'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
           _activeTimetable = payload['detail'] == null
               ? null
               : Map<String, dynamic>.from(payload['detail'] as Map);
@@ -210,7 +219,8 @@ class _TimetableScreenState extends State<TimetableScreen>
         title: const Text('New Timetable Version'),
         content: TextField(
           controller: ctrl,
-          decoration: const InputDecoration(labelText: 'Version Name (optional)'),
+          decoration:
+              const InputDecoration(labelText: 'Version Name (optional)'),
         ),
         actions: [
           TextButton(
@@ -336,7 +346,8 @@ class _TimetableScreenState extends State<TimetableScreen>
     ];
     final pdfPath = await PdfExportHelper.savePdf(
       fileName: 'pams_timetable_${timetable['id']}.pdf',
-      title: 'PAMS Weekly Timetable (v${timetable['version']} - ${timetable['status']})',
+      title:
+          'PAMS Weekly Timetable (v${timetable['version']} - ${timetable['status']})',
       subtitle: timetable['name'] as String? ?? 'Generated Timetable',
       lines: lines.isEmpty ? ['No timetable entries scheduled.'] : lines,
     );
@@ -422,7 +433,7 @@ class _TimetableScreenState extends State<TimetableScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
-                value: _selectedBranchId,
+                initialValue: _selectedBranchId,
                 decoration: const InputDecoration(labelText: 'Branch'),
                 items: [
                   for (final b in _branches)
@@ -442,7 +453,7 @@ class _TimetableScreenState extends State<TimetableScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
-                value: _selectedSectionId,
+                initialValue: _selectedSectionId,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [
                   for (final s in _sections)
@@ -461,8 +472,9 @@ class _TimetableScreenState extends State<TimetableScreen>
             SizedBox(
               width: 260,
               child: DropdownButtonFormField<String>(
-                value: _selectedVersionId,
-                decoration: const InputDecoration(labelText: 'Timetable Version'),
+                initialValue: _selectedVersionId,
+                decoration:
+                    const InputDecoration(labelText: 'Timetable Version'),
                 items: [
                   for (final v in _versions)
                     DropdownMenuItem(
@@ -720,8 +732,9 @@ class _TimetableScreenState extends State<TimetableScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
-                value: assignmentId,
-                decoration: const InputDecoration(labelText: 'Subject / Teacher'),
+                initialValue: assignmentId,
+                decoration:
+                    const InputDecoration(labelText: 'Subject / Teacher'),
                 items: [
                   for (final a in sectionAssignments)
                     DropdownMenuItem(
@@ -735,24 +748,26 @@ class _TimetableScreenState extends State<TimetableScreen>
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: roomId,
+                initialValue: roomId,
                 decoration: const InputDecoration(labelText: 'Room / Lab'),
                 items: [
                   for (final r in _rooms)
                     DropdownMenuItem(
                       value: r['id'] as String,
-                      child: Text('${r['code']} (${r['type']}, cap ${r['capacity']})'),
+                      child: Text(
+                          '${r['code']} (${r['type']}, cap ${r['capacity']})'),
                     ),
                 ],
                 onChanged: (v) => setDialogState(() => roomId = v!),
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: sessionType,
+                initialValue: sessionType,
                 decoration: const InputDecoration(labelText: 'Session Type'),
                 items: const [
                   DropdownMenuItem(value: 'THEORY', child: Text('Theory')),
-                  DropdownMenuItem(value: 'PRACTICAL', child: Text('Practical')),
+                  DropdownMenuItem(
+                      value: 'PRACTICAL', child: Text('Practical')),
                 ],
                 onChanged: (v) =>
                     setDialogState(() => sessionType = v ?? 'THEORY'),
@@ -875,7 +890,8 @@ class _TimetableScreenState extends State<TimetableScreen>
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () async {
                                 await _runAuth((t) => widget.api
-                                    .deleteUnavailability(t, u['id'] as String));
+                                    .deleteUnavailability(
+                                        t, u['id'] as String));
                                 await _loadAll();
                               },
                             )
@@ -938,7 +954,7 @@ class _TimetableScreenState extends State<TimetableScreen>
               if (labs.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String?>(
-                  value: labId,
+                  initialValue: labId,
                   decoration:
                       const InputDecoration(labelText: 'Preferred Laboratory'),
                   items: [
@@ -1019,12 +1035,16 @@ class _TimetableScreenState extends State<TimetableScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   DropdownButtonFormField<String>(
-                    value: resourceType,
-                    decoration: const InputDecoration(labelText: 'Resource Type'),
+                    initialValue: resourceType,
+                    decoration:
+                        const InputDecoration(labelText: 'Resource Type'),
                     items: const [
-                      DropdownMenuItem(value: 'TEACHER', child: Text('Teacher')),
-                      DropdownMenuItem(value: 'ROOM', child: Text('Room / Lab')),
-                      DropdownMenuItem(value: 'SECTION', child: Text('Section')),
+                      DropdownMenuItem(
+                          value: 'TEACHER', child: Text('Teacher')),
+                      DropdownMenuItem(
+                          value: 'ROOM', child: Text('Room / Lab')),
+                      DropdownMenuItem(
+                          value: 'SECTION', child: Text('Section')),
                     ],
                     onChanged: (v) => setDialogState(() {
                       resourceType = v ?? 'TEACHER';
@@ -1033,7 +1053,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: resourceId,
+                    initialValue: resourceId,
                     decoration: const InputDecoration(labelText: 'Resource'),
                     items: [
                       for (final item in items)
@@ -1049,7 +1069,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<int>(
-                    value: day,
+                    initialValue: day,
                     decoration: const InputDecoration(labelText: 'Weekday'),
                     items: [
                       for (final entry in _weekdayNames.entries)
@@ -1065,7 +1085,8 @@ class _TimetableScreenState extends State<TimetableScreen>
                     controller: startCtrl,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'Start (minutes from midnight, e.g. 540 = 09:00)',
+                      labelText:
+                          'Start (minutes from midnight, e.g. 540 = 09:00)',
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -1073,7 +1094,8 @@ class _TimetableScreenState extends State<TimetableScreen>
                     controller: endCtrl,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(
-                      labelText: 'End (minutes from midnight, e.g. 600 = 10:00)',
+                      labelText:
+                          'End (minutes from midnight, e.g. 600 = 10:00)',
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -1231,7 +1253,7 @@ class _TimetableScreenState extends State<TimetableScreen>
         builder: (ctx, setDialogState) => AlertDialog(
           title: const Text('Add Working Day'),
           content: DropdownButtonFormField<int>(
-            value: day,
+            initialValue: day,
             items: [
               for (final entry in _weekdayNames.entries)
                 DropdownMenuItem(value: entry.key, child: Text(entry.value)),
@@ -1253,8 +1275,7 @@ class _TimetableScreenState extends State<TimetableScreen>
     );
     if (ok == true) {
       try {
-        await _runAuth(
-            (t) => widget.api.createScheduleDay(t, dayOfWeek: day));
+        await _runAuth((t) => widget.api.createScheduleDay(t, dayOfWeek: day));
         await _loadAll();
       } catch (e) {
         if (mounted) setState(() => _error = e.toString());
@@ -1290,7 +1311,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: type,
+                  initialValue: type,
                   decoration: const InputDecoration(labelText: 'Type'),
                   items: const [
                     DropdownMenuItem(value: 'PERIOD', child: Text('Period')),

@@ -209,7 +209,8 @@ void main() {
         ),
       );
 
-      final seenToken = await controller.runAuthenticated((token) async => token);
+      final seenToken =
+          await controller.runAuthenticated((token) async => token);
       expect(seenToken, freshAccess);
       expect(controller.user?['role'], role);
     }

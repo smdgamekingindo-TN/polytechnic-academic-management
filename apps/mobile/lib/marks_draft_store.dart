@@ -71,7 +71,8 @@ class MarksDraftStore {
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
-            await db.execute('ALTER TABLE marks_outbox ADD COLUMN assessment_id TEXT');
+            await db.execute(
+                'ALTER TABLE marks_outbox ADD COLUMN assessment_id TEXT');
             await db.execute('''
               UPDATE marks_outbox
               SET assessment_id = (
@@ -136,7 +137,8 @@ class MarksDraftStore {
 
   void _validateEntries(List<Map<String, dynamic>> entries, double maxMarks) {
     if (!maxMarks.isFinite || maxMarks <= 0) {
-      throw ArgumentError.value(maxMarks, 'maxMarks', 'Must be positive and finite.');
+      throw ArgumentError.value(
+          maxMarks, 'maxMarks', 'Must be positive and finite.');
     }
     final ids = <String>{};
     for (final entry in entries) {
@@ -145,9 +147,12 @@ class MarksDraftStore {
       if (id is! String || id.isEmpty || !ids.add(id)) {
         throw ArgumentError('Every marks entry must have a unique studentId.');
       }
-      if (marks is! num || !marks.toDouble().isFinite ||
-          marks < 0 || marks > maxMarks) {
-        throw ArgumentError('Marks must be finite and between zero and maxMarks.');
+      if (marks is! num ||
+          !marks.toDouble().isFinite ||
+          marks < 0 ||
+          marks > maxMarks) {
+        throw ArgumentError(
+            'Marks must be finite and between zero and maxMarks.');
       }
     }
   }
@@ -175,7 +180,8 @@ class MarksDraftStore {
       if (existing.isNotEmpty) {
         final row = existing.single;
         if (row['status'] == 'synced') {
-          throw StateError('This marks draft was synced. Use the audited correction workflow.');
+          throw StateError(
+              'This marks draft was synced. Use the audited correction workflow.');
         }
         final queued = await tx.query(
           'marks_outbox',
@@ -188,7 +194,8 @@ class MarksDraftStore {
             ((queued.single['attempt_count'] as int) > 0 ||
                 queued.single['state'] == 'synced') &&
             queued.single['payload_json'] != payload) {
-          throw StateError('The submitted marks payload is locked until its server result is resolved.');
+          throw StateError(
+              'The submitted marks payload is locked until its server result is resolved.');
         }
         await tx.update(
           'marks_drafts',
@@ -218,11 +225,13 @@ class MarksDraftStore {
       whereArgs: [userId],
       orderBy: 'updated_at DESC',
     );
-    return rows.map((row) => {
-      ...row,
-      'entries': (jsonDecode(row['entries_json']! as String) as List)
-          .cast<Map<String, dynamic>>(),
-    }).toList();
+    return rows
+        .map((row) => {
+              ...row,
+              'entries': (jsonDecode(row['entries_json']! as String) as List)
+                  .cast<Map<String, dynamic>>(),
+            })
+        .toList();
   }
 
   /// Queues an immutable snapshot. Repeated attempts reuse the same key.
@@ -258,12 +267,16 @@ class MarksDraftStore {
         if (item['state'] == 'synced') {
           throw StateError('This marks draft is already synchronized.');
         }
-        await tx.update('marks_outbox', {
-          'payload_json': payload,
-          'state': 'queued',
-          'last_error': null,
-          'updated_at': now,
-        }, where: 'draft_id = ? AND user_id = ?', whereArgs: [draftId, userId]);
+        await tx.update(
+            'marks_outbox',
+            {
+              'payload_json': payload,
+              'state': 'queued',
+              'last_error': null,
+              'updated_at': now,
+            },
+            where: 'draft_id = ? AND user_id = ?',
+            whereArgs: [draftId, userId]);
       } else {
         await tx.insert('marks_outbox', {
           'draft_id': draftId,
@@ -288,24 +301,28 @@ class MarksDraftStore {
       whereArgs: [userId, 'queued'],
       orderBy: 'created_at ASC',
     );
-    return rows.map((row) => {
-      ...row,
-      'entries': (jsonDecode(row['payload_json']! as String) as List)
-          .cast<Map<String, dynamic>>(),
-    }).toList();
+    return rows
+        .map((row) => {
+              ...row,
+              'entries': (jsonDecode(row['payload_json']! as String) as List)
+                  .cast<Map<String, dynamic>>(),
+            })
+        .toList();
   }
 
   Future<int> pendingCount(String userId) async =>
       (await (await database).rawQuery(
         "SELECT COUNT(*) AS count FROM marks_outbox WHERE user_id = ? AND state = 'queued'",
         [userId],
-      )).single['count']! as int;
+      ))
+          .single['count']! as int;
 
   Future<int> blockedCount(String userId) async =>
       (await (await database).rawQuery(
         "SELECT COUNT(*) AS count FROM marks_outbox WHERE user_id = ? AND state = 'blocked'",
         [userId],
-      )).single['count']! as int;
+      ))
+          .single['count']! as int;
 
   Future<List<Map<String, dynamic>>> blockedForUser(String userId) async {
     final rows = await (await database).query(
@@ -314,14 +331,17 @@ class MarksDraftStore {
       whereArgs: [userId, 'blocked'],
       orderBy: 'updated_at DESC',
     );
-    return rows.map((row) => {
-      ...row,
-      'entries': (jsonDecode(row['payload_json']! as String) as List)
-          .cast<Map<String, dynamic>>(),
-    }).toList();
+    return rows
+        .map((row) => {
+              ...row,
+              'entries': (jsonDecode(row['payload_json']! as String) as List)
+                  .cast<Map<String, dynamic>>(),
+            })
+        .toList();
   }
 
-  Future<void> startAttempt({required String draftId, required String userId}) async {
+  Future<void> startAttempt(
+      {required String draftId, required String userId}) async {
     final now = DateTime.now().toUtc().toIso8601String();
     await (await database).rawUpdate(
       "UPDATE marks_outbox SET attempt_count = attempt_count + 1, updated_at = ? WHERE draft_id = ? AND user_id = ? AND state = 'queued'",
@@ -335,26 +355,34 @@ class MarksDraftStore {
     required String error,
     bool blocked = false,
   }) async {
-    await (await database).update('marks_outbox', {
-      'last_error': error,
-      'state': blocked ? 'blocked' : 'queued',
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    }, where: "draft_id = ? AND user_id = ? AND state = 'queued'",
+    await (await database).update(
+        'marks_outbox',
+        {
+          'last_error': error,
+          'state': blocked ? 'blocked' : 'queued',
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: "draft_id = ? AND user_id = ? AND state = 'queued'",
         whereArgs: [draftId, userId]);
   }
 
-  Future<bool> retryBlocked({required String draftId, required String userId}) async {
-    final changed = await (await database).update('marks_outbox', {
-      'state': 'queued',
-      'last_error': null,
-      'updated_at': DateTime.now().toUtc().toIso8601String(),
-    }, where: "draft_id = ? AND user_id = ? AND state = 'blocked'",
+  Future<bool> retryBlocked(
+      {required String draftId, required String userId}) async {
+    final changed = await (await database).update(
+        'marks_outbox',
+        {
+          'state': 'queued',
+          'last_error': null,
+          'updated_at': DateTime.now().toUtc().toIso8601String(),
+        },
+        where: "draft_id = ? AND user_id = ? AND state = 'blocked'",
         whereArgs: [draftId, userId]);
     return changed == 1;
   }
 
   /// Removes a rejected queue item while retaining its editable local draft.
-  Future<bool> discardBlocked({required String draftId, required String userId}) async {
+  Future<bool> discardBlocked(
+      {required String draftId, required String userId}) async {
     final changed = await (await database).delete(
       'marks_outbox',
       where: "draft_id = ? AND user_id = ? AND state = 'blocked'",
@@ -363,21 +391,29 @@ class MarksDraftStore {
     return changed == 1;
   }
 
-  Future<bool> markSynced({required String draftId, required String userId}) async {
+  Future<bool> markSynced(
+      {required String draftId, required String userId}) async {
     final db = await database;
     return db.transaction((tx) async {
       final now = DateTime.now().toUtc().toIso8601String();
-      final changed = await tx.update('marks_drafts', {
-        'status': 'synced',
-        'updated_at': now,
-      }, where: "id = ? AND user_id = ? AND status = 'pending'",
+      final changed = await tx.update(
+          'marks_drafts',
+          {
+            'status': 'synced',
+            'updated_at': now,
+          },
+          where: "id = ? AND user_id = ? AND status = 'pending'",
           whereArgs: [draftId, userId]);
       if (changed == 1) {
-        await tx.update('marks_outbox', {
-          'state': 'synced',
-          'last_error': null,
-          'updated_at': now,
-        }, where: 'draft_id = ? AND user_id = ?', whereArgs: [draftId, userId]);
+        await tx.update(
+            'marks_outbox',
+            {
+              'state': 'synced',
+              'last_error': null,
+              'updated_at': now,
+            },
+            where: 'draft_id = ? AND user_id = ?',
+            whereArgs: [draftId, userId]);
       }
       return changed == 1;
     });

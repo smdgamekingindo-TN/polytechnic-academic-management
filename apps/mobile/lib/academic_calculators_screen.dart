@@ -65,9 +65,11 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
         final maximum = double.tryParse(row.maximum.text.trim());
         final weightText = row.weight.text.trim();
         final weight = weightText.isEmpty ? null : double.tryParse(weightText);
-        if (obtained == null || maximum == null ||
+        if (obtained == null ||
+            maximum == null ||
             (weightText.isNotEmpty && weight == null)) {
-          throw const FormatException('Enter valid numbers in every marks field.');
+          throw const FormatException(
+              'Enter valid numbers in every marks field.');
         }
         return MarksComponent(
           obtained: obtained,
@@ -83,7 +85,8 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
     } catch (error) {
       setState(() {
         _marksResult = null;
-        _marksError = error.toString().replaceFirst('Invalid argument(s): ', '');
+        _marksError =
+            error.toString().replaceFirst('Invalid argument(s): ', '');
       });
     }
   }
@@ -94,7 +97,8 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
       final conducted = int.tryParse(_conductedController.text.trim());
       final target = double.tryParse(_targetController.text.trim());
       if (attended == null || conducted == null || target == null) {
-        throw const FormatException('Enter valid numbers for all attendance fields.');
+        throw const FormatException(
+            'Enter valid numbers for all attendance fields.');
       }
       final result = AcademicCalculations.calculateAttendance(
         attended: attended,
@@ -108,7 +112,8 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
     } catch (error) {
       setState(() {
         _attendanceResult = null;
-        _attendanceError = error.toString().replaceFirst('Invalid argument(s): ', '');
+        _attendanceError =
+            error.toString().replaceFirst('Invalid argument(s): ', '');
       });
     }
   }
@@ -138,12 +143,15 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
         padding: const EdgeInsets.all(16),
         children: [
           const _OfflineNote(
-            text: 'Works entirely on this device. No college grading formula is assumed.',
+            text:
+                'Works entirely on this device. No college grading formula is assumed.',
           ),
           const SizedBox(height: 12),
-          Text('Marks components', style: Theme.of(context).textTheme.titleLarge),
+          Text('Marks components',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          const Text('Enter obtained marks and maximum marks for each component.'),
+          const Text(
+              'Enter obtained marks and maximum marks for each component.'),
           const SizedBox(height: 12),
           for (var i = 0; i < _rows.length; i++)
             _MarksComponentCard(
@@ -170,7 +178,8 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
           ),
           if (_marksError != null) ...[
             const SizedBox(height: 12),
-            _ResultCard(title: 'Check your inputs', message: _marksError!, error: true),
+            _ResultCard(
+                title: 'Check your inputs', message: _marksError!, error: true),
           ],
           if (_marksResult != null) ...[
             const SizedBox(height: 12),
@@ -185,13 +194,17 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Calculation result', style: Theme.of(context).textTheme.titleLarge),
+              Text('Calculation result',
+                  style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
               _ResultLine(
                 label: 'Total marks',
-                value: '${_number(result.totalObtained)} / ${_number(result.totalMaximum)}',
+                value:
+                    '${_number(result.totalObtained)} / ${_number(result.totalMaximum)}',
               ),
-              _ResultLine(label: 'Percentage', value: '${result.percentage.toStringAsFixed(2)}%'),
+              _ResultLine(
+                  label: 'Percentage',
+                  value: '${result.percentage.toStringAsFixed(2)}%'),
               if (result.weightedPercentage != null)
                 _ResultLine(
                   label: 'Weighted percentage',
@@ -211,10 +224,12 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
         padding: const EdgeInsets.all(16),
         children: [
           const _OfflineNote(
-            text: 'Uses attended and conducted class counts. No internet or attendance upload is required.',
+            text:
+                'Uses attended and conducted class counts. No internet or attendance upload is required.',
           ),
           const SizedBox(height: 12),
-          Text('Attendance inputs', style: Theme.of(context).textTheme.titleLarge),
+          Text('Attendance inputs',
+              style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 12),
           TextField(
             controller: _attendedController,
@@ -253,7 +268,10 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
           ),
           if (_attendanceError != null) ...[
             const SizedBox(height: 12),
-            _ResultCard(title: 'Check your inputs', message: _attendanceError!, error: true),
+            _ResultCard(
+                title: 'Check your inputs',
+                message: _attendanceError!,
+                error: true),
           ],
           if (_attendanceResult != null) ...[
             const SizedBox(height: 12),
@@ -268,7 +286,8 @@ class _AcademicCalculatorsScreenState extends State<AcademicCalculatorsScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Attendance result', style: Theme.of(context).textTheme.titleLarge),
+              Text('Attendance result',
+                  style: Theme.of(context).textTheme.titleLarge),
               const SizedBox(height: 12),
               _ResultLine(
                 label: 'Current attendance',
@@ -362,7 +381,8 @@ class _MarksComponentCard extends StatelessWidget {
                   Expanded(
                     child: TextField(
                       controller: row.obtained,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(labelText: 'Obtained'),
                       onChanged: (_) => onChanged(),
                     ),
@@ -371,7 +391,8 @@ class _MarksComponentCard extends StatelessWidget {
                   Expanded(
                     child: TextField(
                       controller: row.maximum,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(labelText: 'Maximum'),
                       onChanged: (_) => onChanged(),
                     ),
@@ -380,7 +401,8 @@ class _MarksComponentCard extends StatelessWidget {
                   Expanded(
                     child: TextField(
                       controller: row.weight,
-                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      keyboardType:
+                          const TextInputType.numberWithOptions(decimal: true),
                       decoration: const InputDecoration(
                         labelText: 'Weight %',
                         hintText: 'Optional',
@@ -468,5 +490,6 @@ class _ResultLine extends StatelessWidget {
       );
 }
 
-String _number(double value) =>
-    value == value.roundToDouble() ? value.toStringAsFixed(0) : value.toStringAsFixed(2);
+String _number(double value) => value == value.roundToDouble()
+    ? value.toStringAsFixed(0)
+    : value.toStringAsFixed(2);

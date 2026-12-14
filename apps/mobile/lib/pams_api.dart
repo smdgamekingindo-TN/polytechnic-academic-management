@@ -192,9 +192,10 @@ class PamsApi {
     required String code,
   }) async =>
       (await _request('/branches',
-          token: token,
-          method: 'POST',
-          body: {'name': name, 'code': code}))['branch'] as Map<String, dynamic>;
+              token: token,
+              method: 'POST',
+              body: {'name': name, 'code': code}))['branch']
+          as Map<String, dynamic>;
 
   Future<Map<String, dynamic>> updateBranch(
     String token,
@@ -217,8 +218,7 @@ class PamsApi {
 
   // Academic Years, Semesters & Sections
   Future<List<Map<String, dynamic>>> listAcademicYears(String token) async =>
-      _items(
-          await _request('/academic-years', token: token), 'academicYears');
+      _items(await _request('/academic-years', token: token), 'academicYears');
 
   Future<Map<String, dynamic>> createAcademicYear(
     String token, {
@@ -226,11 +226,11 @@ class PamsApi {
     required String startsOn,
     required String endsOn,
   }) async =>
-      (await _request('/academic-years',
-          token: token,
-          method: 'POST',
-          body: {'name': name, 'startsOn': startsOn, 'endsOn': endsOn}))[
-          'academicYear'] as Map<String, dynamic>;
+      (await _request('/academic-years', token: token, method: 'POST', body: {
+        'name': name,
+        'startsOn': startsOn,
+        'endsOn': endsOn
+      }))['academicYear'] as Map<String, dynamic>;
 
   Future<void> deleteAcademicYear(String token, String academicYearId) async {
     await _request('/academic-years/${Uri.encodeComponent(academicYearId)}',
@@ -517,13 +517,14 @@ class PamsApi {
       _requestText('/exports/teachers', token: token);
 
   // Attendance
-  Future<List<Map<String, dynamic>>> sessions(
-          String token, String sectionId) async =>
-      _items(
-          await _request(
-              '/attendance-sessions?sectionId=${Uri.encodeQueryComponent(sectionId)}',
-              token: token),
-          'sessions');
+  Future<
+      List<
+          Map<String,
+              dynamic>>> sessions(String token, String sectionId) async => _items(
+      await _request(
+          '/attendance-sessions?sectionId=${Uri.encodeQueryComponent(sectionId)}',
+          token: token),
+      'sessions');
 
   Future<Map<String, dynamic>> session(String token, String id) async =>
       (await _request('/attendance-sessions/$id', token: token))['session']
@@ -641,8 +642,8 @@ class PamsApi {
     final query = threshold == null
         ? 'sectionId=${Uri.encodeQueryComponent(sectionId)}'
         : 'sectionId=${Uri.encodeQueryComponent(sectionId)}&threshold=$threshold';
-    return (await _request('/reports/attendance-summary?$query', token: token))[
-        'report'] as Map<String, dynamic>;
+    return (await _request('/reports/attendance-summary?$query',
+        token: token))['report'] as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> subjectAttendanceSummary(
@@ -653,8 +654,8 @@ class PamsApi {
     final query = threshold == null
         ? 'teachingAssignmentId=${Uri.encodeQueryComponent(teachingAssignmentId)}'
         : 'teachingAssignmentId=${Uri.encodeQueryComponent(teachingAssignmentId)}&threshold=$threshold';
-    return (await _request('/reports/subject-attendance?$query', token: token))[
-        'report'] as Map<String, dynamic>;
+    return (await _request('/reports/subject-attendance?$query',
+        token: token))['report'] as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> studentAttendanceHistory(
@@ -665,8 +666,8 @@ class PamsApi {
     final query = threshold == null
         ? 'studentId=${Uri.encodeQueryComponent(studentId)}'
         : 'studentId=${Uri.encodeQueryComponent(studentId)}&threshold=$threshold';
-    return (await _request('/reports/student-attendance?$query', token: token))[
-        'report'] as Map<String, dynamic>;
+    return (await _request('/reports/student-attendance?$query',
+        token: token))['report'] as Map<String, dynamic>;
   }
 
   Future<Map<String, dynamic>> subjectMarksReport(
@@ -696,11 +697,10 @@ class PamsApi {
     required int dayOfWeek,
     bool isWorking = true,
   }) async =>
-      (await _request('/schedule-days',
-          token: token,
-          method: 'POST',
-          body: {'dayOfWeek': dayOfWeek, 'isWorking': isWorking}))['scheduleDay']
-          as Map<String, dynamic>;
+      (await _request('/schedule-days', token: token, method: 'POST', body: {
+        'dayOfWeek': dayOfWeek,
+        'isWorking': isWorking
+      }))['scheduleDay'] as Map<String, dynamic>;
 
   Future<void> deleteScheduleDay(String token, String dayId) async {
     await _request('/schedule-days/${Uri.encodeComponent(dayId)}',
@@ -718,16 +718,13 @@ class PamsApi {
     required int endsAtMinute,
     String type = 'PERIOD',
   }) async =>
-      (await _request('/period-slots',
-          token: token,
-          method: 'POST',
-          body: {
-            'sequence': sequence,
-            'label': label,
-            'startsAtMinute': startsAtMinute,
-            'endsAtMinute': endsAtMinute,
-            'type': type,
-          }))['periodSlot'] as Map<String, dynamic>;
+      (await _request('/period-slots', token: token, method: 'POST', body: {
+        'sequence': sequence,
+        'label': label,
+        'startsAtMinute': startsAtMinute,
+        'endsAtMinute': endsAtMinute,
+        'type': type,
+      }))['periodSlot'] as Map<String, dynamic>;
 
   Future<void> deletePeriodSlot(String token, String slotId) async {
     await _request('/period-slots/${Uri.encodeComponent(slotId)}',
@@ -1231,7 +1228,8 @@ class PamsApi {
     final streamed = await _client.send(request);
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ApiException(res.statusCode, 'File upload failed (${res.statusCode}).');
+      throw ApiException(
+          res.statusCode, 'File upload failed (${res.statusCode}).');
     }
   }
 
@@ -1264,7 +1262,8 @@ class PamsApi {
     final streamed = await _client.send(request);
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      throw ApiException(res.statusCode, 'Download failed (${res.statusCode}).');
+      throw ApiException(
+          res.statusCode, 'Download failed (${res.statusCode}).');
     }
     return res.bodyBytes;
   }
@@ -1294,19 +1293,22 @@ class PamsApi {
     int? startsAtMinute,
     int? endsAtMinute,
   }) async =>
-      (await _request('/practical-batches', token: token, method: 'POST', body: {
-        'sectionId': sectionId,
-        'subjectId': subjectId,
-        'teacherId': teacherId,
-        'roomId': roomId,
-        'name': name,
-        'studentIds': studentIds,
-        if (requiredEquipment != null && requiredEquipment.isNotEmpty)
-          'requiredEquipment': requiredEquipment,
-        if (dayOfWeek != null) 'dayOfWeek': dayOfWeek,
-        if (startsAtMinute != null) 'startsAtMinute': startsAtMinute,
-        if (endsAtMinute != null) 'endsAtMinute': endsAtMinute,
-      }))['batch'] as Map<String, dynamic>;
+      (await _request('/practical-batches',
+          token: token,
+          method: 'POST',
+          body: {
+            'sectionId': sectionId,
+            'subjectId': subjectId,
+            'teacherId': teacherId,
+            'roomId': roomId,
+            'name': name,
+            'studentIds': studentIds,
+            if (requiredEquipment != null && requiredEquipment.isNotEmpty)
+              'requiredEquipment': requiredEquipment,
+            if (dayOfWeek != null) 'dayOfWeek': dayOfWeek,
+            if (startsAtMinute != null) 'startsAtMinute': startsAtMinute,
+            if (endsAtMinute != null) 'endsAtMinute': endsAtMinute,
+          }))['batch'] as Map<String, dynamic>;
 
   Future<void> deletePracticalBatch(String token, String batchId) async {
     await _request('/practical-batches/${Uri.encodeComponent(batchId)}',

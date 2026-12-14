@@ -226,7 +226,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Text(_error!, style: const TextStyle(color: Colors.red)),
+                        Text(_error!,
+                            style: const TextStyle(color: Colors.red)),
                         const SizedBox(height: 12),
                         FilledButton(
                           onPressed: _loadAll,
@@ -364,8 +365,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                           )) {
                             return;
                           }
-                          await _runAuth((t) => widget.api.deleteCalendarEvent(
-                              t, event['id'] as String));
+                          await _runAuth((t) => widget.api
+                              .deleteCalendarEvent(t, event['id'] as String));
                           _showSnack('Calendar event deleted.');
                           await _loadAll();
                         },
@@ -429,8 +430,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                                   return;
                                 }
                                 try {
-                                  await _runAuth((t) => widget.api.deleteBranch(
-                                      t, branch['id'] as String));
+                                  await _runAuth((t) => widget.api
+                                      .deleteBranch(t, branch['id'] as String));
                                   _showSnack('Branch deleted.');
                                   await _loadAll();
                                 } catch (e) {
@@ -472,7 +473,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                   const Text('No academic years configured.')
                 else ...[
                   DropdownButtonFormField<String>(
-                    value: _selectedAcademicYearId,
+                    initialValue: _selectedAcademicYearId,
                     decoration: const InputDecoration(
                       labelText: 'Selected Academic Year',
                     ),
@@ -517,9 +518,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () async {
                                 try {
-                                  await _runAuth((t) =>
-                                      widget.api.deleteSemester(
-                                          t, sem['id'] as String));
+                                  await _runAuth((t) => widget.api
+                                      .deleteSemester(t, sem['id'] as String));
                                   _showSnack('Semester deleted.');
                                   await _loadAll();
                                 } catch (e) {
@@ -637,8 +637,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () async {
                                 try {
-                                  await _runAuth((t) =>
-                                      widget.api.deleteTeacher(
+                                  await _runAuth((t) => widget.api
+                                      .deleteTeacher(
                                           t, teacher['id'] as String));
                                   _showSnack('Teacher deleted.');
                                   await _loadAll();
@@ -692,8 +692,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () async {
                                 try {
-                                  await _runAuth((t) =>
-                                      widget.api.deleteSubject(
+                                  await _runAuth((t) => widget.api
+                                      .deleteSubject(
                                           t, subject['id'] as String));
                                   _showSnack('Subject deleted.');
                                   await _loadAll();
@@ -753,9 +753,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                               icon: const Icon(Icons.delete_outline),
                               onPressed: () async {
                                 try {
-                                  await _runAuth((t) =>
-                                      widget.api.deleteAssignment(
-                                          t, a['id'] as String));
+                                  await _runAuth((t) => widget.api
+                                      .deleteAssignment(t, a['id'] as String));
                                   _showSnack('Assignment removed.');
                                   await _loadAll();
                                 } catch (e) {
@@ -946,8 +945,10 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
   }
 
   Future<void> _editCollegeDialog() async {
-    final nameCtrl = TextEditingController(text: _college?['name'] as String? ?? '');
-    final codeCtrl = TextEditingController(text: _college?['code'] as String? ?? '');
+    final nameCtrl =
+        TextEditingController(text: _college?['name'] as String? ?? '');
+    final codeCtrl =
+        TextEditingController(text: _college?['code'] as String? ?? '');
     final thresholdCtrl = TextEditingController(
       text: '${_college?['attendanceThresholdPercent'] ?? 75}',
     );
@@ -1035,7 +1036,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: eventType,
+                  initialValue: eventType,
                   decoration: const InputDecoration(labelText: 'Type'),
                   items: const [
                     DropdownMenuItem(value: 'EVENT', child: Text('Event')),
@@ -1043,7 +1044,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                     DropdownMenuItem(value: 'EXAM', child: Text('Exam')),
                     DropdownMenuItem(
                         value: 'WORKING_DAY', child: Text('Working Day')),
-                    DropdownMenuItem(value: 'DEADLINE', child: Text('Deadline')),
+                    DropdownMenuItem(
+                        value: 'DEADLINE', child: Text('Deadline')),
                   ],
                   onChanged: (v) =>
                       setDialogState(() => eventType = v ?? 'EVENT'),
@@ -1051,8 +1053,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                 const SizedBox(height: 8),
                 TextField(
                   controller: startsCtrl,
-                  decoration:
-                      const InputDecoration(labelText: 'Starts On (YYYY-MM-DD)'),
+                  decoration: const InputDecoration(
+                      labelText: 'Starts On (YYYY-MM-DD)'),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -1121,7 +1123,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
             const SizedBox(height: 8),
             TextField(
               controller: codeCtrl,
-              decoration: const InputDecoration(labelText: 'Branch Code (e.g. CM)'),
+              decoration:
+                  const InputDecoration(labelText: 'Branch Code (e.g. CM)'),
             ),
           ],
         ),
@@ -1167,7 +1170,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
           children: [
             TextField(
               controller: nameCtrl,
-              decoration: const InputDecoration(labelText: 'Name (e.g. 2026-27)'),
+              decoration:
+                  const InputDecoration(labelText: 'Name (e.g. 2026-27)'),
             ),
             const SizedBox(height: 8),
             TextField(
@@ -1279,7 +1283,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
-                value: semesterId,
+                initialValue: semesterId,
                 decoration: const InputDecoration(labelText: 'Semester'),
                 items: [
                   for (final sem in _semesters)
@@ -1294,12 +1298,14 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
               TextField(
                 controller: yearCtrl,
                 keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'Year of Study (1-3)'),
+                decoration:
+                    const InputDecoration(labelText: 'Year of Study (1-3)'),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Section Name (e.g. A)'),
+                decoration:
+                    const InputDecoration(labelText: 'Section Name (e.g. A)'),
               ),
             ],
           ),
@@ -1399,7 +1405,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
-                value: branchId,
+                initialValue: branchId,
                 decoration: const InputDecoration(labelText: 'Branch'),
                 items: [
                   for (final b in _branches)
@@ -1422,11 +1428,12 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: type,
+                initialValue: type,
                 decoration: const InputDecoration(labelText: 'Type'),
                 items: const [
                   DropdownMenuItem(value: 'THEORY', child: Text('Theory')),
-                  DropdownMenuItem(value: 'PRACTICAL', child: Text('Practical')),
+                  DropdownMenuItem(
+                      value: 'PRACTICAL', child: Text('Practical')),
                 ],
                 onChanged: (v) => setDialogState(() => type = v ?? 'THEORY'),
               ),
@@ -1478,7 +1485,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
-                value: teacherId,
+                initialValue: teacherId,
                 decoration: const InputDecoration(labelText: 'Teacher'),
                 items: [
                   for (final t in _teachers)
@@ -1491,7 +1498,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: subjectId,
+                initialValue: subjectId,
                 decoration: const InputDecoration(labelText: 'Subject'),
                 items: [
                   for (final s in _subjects)
@@ -1504,7 +1511,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: sectionId,
+                initialValue: sectionId,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [
                   for (final sec in _sections)
@@ -1587,19 +1594,18 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: role,
+                  initialValue: role,
                   decoration: const InputDecoration(labelText: 'Role'),
                   items: const [
                     DropdownMenuItem(value: 'TEACHER', child: Text('Teacher')),
                     DropdownMenuItem(value: 'HOD', child: Text('HOD')),
                   ],
-                  onChanged: (v) =>
-                      setDialogState(() => role = v ?? 'TEACHER'),
+                  onChanged: (v) => setDialogState(() => role = v ?? 'TEACHER'),
                 ),
                 if (role == 'TEACHER' && _teachers.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: teacherId,
+                    initialValue: teacherId,
                     decoration:
                         const InputDecoration(labelText: 'Teacher Profile'),
                     items: [
@@ -1673,7 +1679,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
   Future<void> _addStudentDialog() async {
     final pinCtrl = TextEditingController();
     final nameCtrl = TextEditingController();
-    var yearId = _selectedAcademicYearId ?? (_academicYears.first['id'] as String);
+    var yearId =
+        _selectedAcademicYearId ?? (_academicYears.first['id'] as String);
     var sectionId = _selectedSectionId ?? (_sections.first['id'] as String);
     final saved = await showDialog<bool>(
       context: context,
@@ -1694,7 +1701,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: yearId,
+                initialValue: yearId,
                 decoration: const InputDecoration(labelText: 'Academic Year'),
                 items: [
                   for (final y in _academicYears)
@@ -1707,7 +1714,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: sectionId,
+                initialValue: sectionId,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [
                   for (final s in _sections)
@@ -1753,7 +1760,8 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
   }
 
   Future<void> _editStudentDialog(Map<String, dynamic> student) async {
-    final pinCtrl = TextEditingController(text: student['pin'] as String? ?? '');
+    final pinCtrl =
+        TextEditingController(text: student['pin'] as String? ?? '');
     final nameCtrl =
         TextEditingController(text: student['fullName'] as String? ?? '');
     final saved = await showDialog<bool>(
@@ -1832,7 +1840,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: type,
+                  initialValue: type,
                   decoration: const InputDecoration(labelText: 'Room Type'),
                   items: const [
                     DropdownMenuItem(
@@ -2108,7 +2116,7 @@ class _ImportExportTabState extends State<_ImportExportTab> {
                 if (_kind == 'students') ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: _yearId,
+                    initialValue: _yearId,
                     decoration:
                         const InputDecoration(labelText: 'Academic Year'),
                     items: [
@@ -2122,13 +2130,14 @@ class _ImportExportTabState extends State<_ImportExportTab> {
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: _sectionId,
+                    initialValue: _sectionId,
                     decoration: const InputDecoration(labelText: 'Section'),
                     items: [
                       for (final s in widget.sections)
                         DropdownMenuItem(
                           value: s['id'] as String,
-                          child: Text('Year ${s['yearOfStudy']} • ${s['name']}'),
+                          child:
+                              Text('Year ${s['yearOfStudy']} • ${s['name']}'),
                         ),
                     ],
                     onChanged: (v) => setState(() => _sectionId = v),
@@ -2169,7 +2178,7 @@ class _ImportExportTabState extends State<_ImportExportTab> {
                 if (_parsed.headers.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
-                    value: _codeHeader,
+                    initialValue: _codeHeader,
                     decoration: InputDecoration(
                       labelText: _kind == 'students'
                           ? 'Column for Student PIN'
@@ -2183,7 +2192,7 @@ class _ImportExportTabState extends State<_ImportExportTab> {
                   ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<String>(
-                    value: _nameHeader,
+                    initialValue: _nameHeader,
                     decoration: const InputDecoration(
                       labelText: 'Column for Full Name',
                     ),
@@ -2194,7 +2203,8 @@ class _ImportExportTabState extends State<_ImportExportTab> {
                     onChanged: (v) => setState(() => _nameHeader = v),
                   ),
                   const SizedBox(height: 8),
-                  Text('Previewing ${_parsed.rows.length} rows (first 5 shown):'),
+                  Text(
+                      'Previewing ${_parsed.rows.length} rows (first 5 shown):'),
                   for (final row in _parsed.rows.take(5))
                     ListTile(
                       dense: true,
@@ -2270,7 +2280,8 @@ class _ImportExportTabState extends State<_ImportExportTab> {
                   SelectableText(
                     _exportedCsv!,
                     maxLines: 8,
-                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    style:
+                        const TextStyle(fontFamily: 'monospace', fontSize: 12),
                   ),
                 ],
               ],

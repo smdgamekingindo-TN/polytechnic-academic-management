@@ -138,9 +138,12 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       if (cached != null && mounted) {
         final payload = Map<String, dynamic>.from(cached['payload'] as Map);
         setState(() {
-          _curriculums = (payload['curriculums'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _branches = (payload['branches'] as List<dynamic>).cast<Map<String, dynamic>>();
-          _resources = (payload['resources'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _curriculums = (payload['curriculums'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _branches = (payload['branches'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _resources = (payload['resources'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
           _notice = 'Offline mode: showing cached academic resources.';
         });
       } else if (mounted) {
@@ -171,11 +174,12 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
               children: [
                 TextField(
                   controller: titleCtrl,
-                  decoration: const InputDecoration(labelText: 'Resource Title'),
+                  decoration:
+                      const InputDecoration(labelText: 'Resource Title'),
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: resourceType,
+                  initialValue: resourceType,
                   decoration: const InputDecoration(labelText: 'Resource Type'),
                   items: [
                     for (final t in _resourceTypes)
@@ -186,8 +190,9 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String?>(
-                  value: curriculumId,
-                  decoration: const InputDecoration(labelText: 'Curriculum (optional)'),
+                  initialValue: curriculumId,
+                  decoration:
+                      const InputDecoration(labelText: 'Curriculum (optional)'),
                   items: [
                     const DropdownMenuItem<String?>(
                         value: null, child: Text('All Curriculums')),
@@ -201,8 +206,9 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String?>(
-                  value: branchId,
-                  decoration: const InputDecoration(labelText: 'Branch (optional)'),
+                  initialValue: branchId,
+                  decoration:
+                      const InputDecoration(labelText: 'Branch (optional)'),
                   items: [
                     const DropdownMenuItem<String?>(
                         value: null, child: Text('All Branches')),
@@ -218,8 +224,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                 TextField(
                   controller: semCtrl,
                   keyboardType: TextInputType.number,
-                  decoration:
-                      const InputDecoration(labelText: 'Semester (1-6, optional)'),
+                  decoration: const InputDecoration(
+                      labelText: 'Semester (1-6, optional)'),
                 ),
                 const SizedBox(height: 8),
                 TextField(
@@ -317,7 +323,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       );
       await File(outPath).writeAsBytes(bytes);
       if (mounted) {
-        setState(() => _notice = 'Downloaded to $outPath (${bytes.length} bytes).');
+        setState(
+            () => _notice = 'Downloaded to $outPath (${bytes.length} bytes).');
       }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -385,7 +392,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                     SizedBox(
                       width: 200,
                       child: DropdownButtonFormField<String?>(
-                        value: _filterType,
+                        initialValue: _filterType,
                         decoration: const InputDecoration(labelText: 'Type'),
                         items: [
                           const DropdownMenuItem<String?>(
@@ -402,8 +409,9 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                     SizedBox(
                       width: 160,
                       child: DropdownButtonFormField<int?>(
-                        value: _filterSemester,
-                        decoration: const InputDecoration(labelText: 'Semester'),
+                        initialValue: _filterSemester,
+                        decoration:
+                            const InputDecoration(labelText: 'Semester'),
                         items: [
                           const DropdownMenuItem<int?>(
                               value: null, child: Text('All Semesters')),
@@ -424,7 +432,8 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                   const Card(
                     child: Padding(
                       padding: EdgeInsets.all(16),
-                      child: Text('No shared academic resources match your filters.'),
+                      child: Text(
+                          'No shared academic resources match your filters.'),
                     ),
                   )
                 else
@@ -442,8 +451,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                         trailing: IconButton(
                           tooltip: 'Download',
                           icon: const Icon(Icons.download_outlined),
-                          onPressed:
-                              _busy ? null : () => _downloadResource(r),
+                          onPressed: _busy ? null : () => _downloadResource(r),
                         ),
                       ),
                     ),

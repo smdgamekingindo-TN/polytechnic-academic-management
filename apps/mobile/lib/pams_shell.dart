@@ -85,7 +85,8 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
     _refreshSyncStatus();
   }
 
-  String get _role => (widget.user['role'] as String? ?? 'TEACHER').toUpperCase();
+  String get _role =>
+      (widget.user['role'] as String? ?? 'TEACHER').toUpperCase();
 
   String get _fullName =>
       (widget.user['fullName'] as String? ?? '').trim().isNotEmpty
@@ -106,9 +107,13 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
           child: Row(
             children: [
               Icon(
-                hasConflict ? Icons.warning_amber_rounded : Icons.cloud_upload_outlined,
+                hasConflict
+                    ? Icons.warning_amber_rounded
+                    : Icons.cloud_upload_outlined,
                 size: 16,
-                color: hasConflict ? const Color(0xFF991B1B) : const Color(0xFF92400E),
+                color: hasConflict
+                    ? const Color(0xFF991B1B)
+                    : const Color(0xFF92400E),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -117,7 +122,9 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
-                    color: hasConflict ? const Color(0xFF991B1B) : const Color(0xFF92400E),
+                    color: hasConflict
+                        ? const Color(0xFF991B1B)
+                        : const Color(0xFF92400E),
                   ),
                 ),
               ),
@@ -154,7 +161,8 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
               },
               extended: width >= 1100,
               leading: Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+                padding:
+                    const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
                 child: Column(
                   children: [
                     const Icon(

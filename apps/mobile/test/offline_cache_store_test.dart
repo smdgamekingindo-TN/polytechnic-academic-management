@@ -16,7 +16,11 @@ void main() {
     await store.put(
       userId: 'user-1',
       key: 'qp_snapshot_sub1',
-      payload: {'papers': [{'id': 'p1', 'title': 'Midterm'}]},
+      payload: {
+        'papers': [
+          {'id': 'p1', 'title': 'Midterm'}
+        ]
+      },
     );
 
     final user1 = await store.get('user-1', 'qp_snapshot_sub1');

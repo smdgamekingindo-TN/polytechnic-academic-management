@@ -30,7 +30,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
   late final TabController _tabs = TabController(length: 2, vsync: this);
 
   bool _loading = true;
-  bool _busy = false;
+  final bool _busy = false;
   String? _error;
   String? _notice;
 
@@ -85,7 +85,8 @@ class _AllocationsScreenState extends State<AllocationsScreen>
             ? _selectedSectionId
             : (sections.isNotEmpty ? sections.first['id'] as String : null);
 
-        final subjects = await widget.api.listSubjects(token, branchId: branchId);
+        final subjects =
+            await widget.api.listSubjects(token, branchId: branchId);
         final teachers = await widget.api.listTeachers(token);
         final rooms = await widget.api.listRooms(token);
         final students = sectionId != null
@@ -182,7 +183,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
-                value: _selectedBranchId,
+                initialValue: _selectedBranchId,
                 decoration: const InputDecoration(labelText: 'Branch'),
                 items: [
                   for (final b in _branches)
@@ -201,7 +202,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
-                value: _selectedSectionId,
+                initialValue: _selectedSectionId,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [
                   for (final s in _sections)
@@ -316,7 +317,8 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                             icon: const Icon(Icons.delete_outline),
                             onPressed: () async {
                               await _runAuth((t) => widget.api
-                                  .deleteExamSession(t, session['id'] as String));
+                                  .deleteExamSession(
+                                      t, session['id'] as String));
                               await _loadAll();
                             },
                           ),
@@ -330,7 +332,9 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                     Wrap(
                       spacing: 8,
                       children: [
-                        if (_canManage && _rooms.isNotEmpty && _students.isNotEmpty)
+                        if (_canManage &&
+                            _rooms.isNotEmpty &&
+                            _students.isNotEmpty)
                           FilledButton.tonalIcon(
                             onPressed: _busy
                                 ? null
@@ -342,15 +346,13 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                         OutlinedButton.icon(
                           onPressed: _busy
                               ? null
-                              : () =>
-                                  _exportSeating(session['id'] as String),
+                              : () => _exportSeating(session['id'] as String),
                           icon: const Icon(Icons.download_outlined),
                           label: const Text('Export Seating CSV'),
                         ),
                         OutlinedButton.icon(
-                          onPressed: _busy
-                              ? null
-                              : () => _exportSeatingPdf(session),
+                          onPressed:
+                              _busy ? null : () => _exportSeatingPdf(session),
                           icon: const Icon(Icons.picture_as_pdf_outlined),
                           label: const Text('Export PDF'),
                         ),
@@ -389,7 +391,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: subjectId,
+                  initialValue: subjectId,
                   decoration: const InputDecoration(labelText: 'Subject'),
                   items: [
                     for (final s in _subjects)
@@ -402,7 +404,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: teacherId,
+                  initialValue: teacherId,
                   decoration: const InputDecoration(labelText: 'Instructor'),
                   items: [
                     for (final t in _teachers)
@@ -415,7 +417,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                 ),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
-                  value: roomId,
+                  initialValue: roomId,
                   decoration: const InputDecoration(labelText: 'Laboratory'),
                   items: [
                     for (final r in _rooms)
@@ -434,7 +436,8 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text('Selected ${selectedStudents.length} students from section'),
+                Text(
+                    'Selected ${selectedStudents.length} students from section'),
               ],
             ),
           ),
@@ -545,7 +548,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               DropdownButtonFormField<String>(
-                value: roomId,
+                initialValue: roomId,
                 decoration: const InputDecoration(labelText: 'Room'),
                 items: [
                   for (final r in _rooms)
@@ -557,7 +560,8 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                 onChanged: (v) => setDialogState(() => roomId = v!),
               ),
               const SizedBox(height: 8),
-              Text('Assigning ${selectedStudents.length} students from current section'),
+              Text(
+                  'Assigning ${selectedStudents.length} students from current section'),
             ],
           ),
           actions: [
@@ -615,11 +619,16 @@ class _AllocationsScreenState extends State<AllocationsScreen>
       final csv = await _runAuth(
         (t) => widget.api.exportExamSeatingCsv(t, session['id'] as String),
       );
-      final rows = csv.split(RegExp(r'\r?\n')).skip(1).where((l) => l.isNotEmpty).toList();
+      final rows = csv
+          .split(RegExp(r'\r?\n'))
+          .skip(1)
+          .where((l) => l.isNotEmpty)
+          .toList();
       final outPath = await PdfExportHelper.savePdf(
         fileName: 'pams_exam_seating_${session['id']}.pdf',
         title: 'Exam Room Seating — ${session['title']}',
-        subtitle: 'Date: ${(session['examDate'] as String? ?? '').split('T').first}',
+        subtitle:
+            'Date: ${(session['examDate'] as String? ?? '').split('T').first}',
         lines: rows,
       );
       if (mounted) {
