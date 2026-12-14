@@ -552,11 +552,12 @@ model Curriculum {
 model CurriculumBatch {
   id             String     @id @default(uuid()) @db.Uuid
   curriculumId   String     @db.Uuid @map("curriculum_id")
+  collegeId      String     @db.Uuid @map("college_id")
   admissionYear  Int        @map("admission_year")
   createdAt      DateTime   @default(now()) @map("created_at")
   curriculum     Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
 
-  @@unique([curriculumId, admissionYear])
+  @@unique([collegeId, admissionYear])
   @@index([admissionYear])
   @@map("curriculum_batches")
 }
