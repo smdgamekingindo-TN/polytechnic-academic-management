@@ -530,4 +530,48 @@ void main() {
     expect(cached!['items'], const [{'id': 'new-session'}]);
   });
 
+  test('recovers an interrupted submission after reopening the local database', () async {
+    const records = [
+      {'studentId': 'student-1', 'status': 'PRESENT'},
+      {'studentId': 'student-2', 'status': 'ABSENT'},
+    ];
+    await store.enqueueDraftForSubmission(
+      id: 'draft-restart-1',
+      userId: 'teacher-1',
+      assignmentId: 'assignment-1',
+      attendanceDate: '2026-12-14',
+      records: records,
+      idempotencyKey: 'stable-request-after-restart',
+    );
+
+    // Simulate the request being sent before the app is terminated and the
+    // response is lost. The durable outbox must remain queued.
+    await store.startOutboxAttempt(
+      draftId: 'draft-restart-1',
+      userId: 'teacher-1',
+    );
+    await store.close();
+    store = AttendanceDraftStore(
+      factory: databaseFactoryFfi,
+      databasePath: p.join(tempDirectory.path, 'attendance-test.db'),
+    );
+
+    final recovered = await store.queuedOutboxForUser('teacher-1');
+    expect(recovered, hasLength(1));
+    expect(recovered.single['idempotency_key'], 'stable-request-after-restart');
+    expect(recovered.single['attempt_count'], 1);
+    expect(recovered.single['records'], records);
+
+    // A retry after restart increments the attempt count without changing
+    // the original request identity or payload.
+    await store.startOutboxAttempt(
+      draftId: 'draft-restart-1',
+      userId: 'teacher-1',
+    );
+    final retried = await store.queuedOutboxForUser('teacher-1');
+    expect(retried.single['idempotency_key'], 'stable-request-after-restart');
+    expect(retried.single['attempt_count'], 2);
+    expect(retried.single['records'], records);
+  });
+
 }
