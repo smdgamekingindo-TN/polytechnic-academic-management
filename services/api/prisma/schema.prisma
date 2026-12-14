@@ -74,6 +74,7 @@ model Branch {
   sections  Section[]
   subjects  Subject[]
   curriculumLinks CurriculumBranch[]
+  curriculumSubjects CurriculumSubject[]
   userAccess UserBranchAccess[]
   rooms     Room[]
 
@@ -543,6 +544,7 @@ model Curriculum {
   college     College             @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   batches     CurriculumBatch[]
   branches    CurriculumBranch[]
+  subjects    CurriculumSubject[]
 
   @@unique([collegeId, code])
   @@index([collegeId, isActive])
@@ -573,4 +575,55 @@ model CurriculumBranch {
   @@unique([curriculumId, branchId])
   @@index([branchId])
   @@map("curriculum_branches")
+}
+
+
+model CurriculumSubject {
+  id           String            @id @default(uuid()) @db.Uuid
+  curriculumId String            @db.Uuid @map("curriculum_id")
+  branchId     String            @db.Uuid @map("branch_id")
+  semester     Int
+  code         String            @db.VarChar(40)
+  name         String            @db.VarChar(160)
+  type         SubjectType
+  createdAt    DateTime          @default(now()) @map("created_at")
+  updatedAt    DateTime          @updatedAt @map("updated_at")
+  curriculum   Curriculum        @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  units        CurriculumUnit[]
+
+  @@unique([curriculumId, branchId, semester, code])
+  @@index([curriculumId, branchId, semester])
+  @@map("curriculum_subjects")
+}
+
+model CurriculumUnit {
+  id                 String            @id @default(uuid()) @db.Uuid
+  curriculumSubjectId String           @db.Uuid @map("curriculum_subject_id")
+  number             Int
+  title              String            @db.VarChar(180)
+  description        String?
+  createdAt          DateTime           @default(now()) @map("created_at")
+  updatedAt          DateTime           @updatedAt @map("updated_at")
+  subject            CurriculumSubject  @relation(fields: [curriculumSubjectId], references: [id], onDelete: Cascade)
+  topics             CurriculumTopic[]
+
+  @@unique([curriculumSubjectId, number])
+  @@index([curriculumSubjectId])
+  @@map("curriculum_units")
+}
+
+model CurriculumTopic {
+  id          String         @id @default(uuid()) @db.Uuid
+  unitId      String         @db.Uuid @map("unit_id")
+  number      Int
+  title       String         @db.VarChar(180)
+  description String?
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  unit        CurriculumUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+
+  @@unique([unitId, number])
+  @@index([unitId])
+  @@map("curriculum_topics")
 }
