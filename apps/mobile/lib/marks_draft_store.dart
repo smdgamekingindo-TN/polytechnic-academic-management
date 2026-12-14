@@ -298,6 +298,16 @@ class MarksDraftStore {
     return changed == 1;
   }
 
+  /// Removes a rejected queue item while retaining its editable local draft.
+  Future<bool> discardBlocked({required String draftId, required String userId}) async {
+    final changed = await (await database).delete(
+      'marks_outbox',
+      where: "draft_id = ? AND user_id = ? AND state = 'blocked'",
+      whereArgs: [draftId, userId],
+    );
+    return changed == 1;
+  }
+
   Future<bool> markSynced({required String draftId, required String userId}) async {
     final db = await database;
     return db.transaction((tx) async {
