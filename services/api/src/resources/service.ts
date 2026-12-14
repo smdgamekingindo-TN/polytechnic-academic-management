@@ -95,8 +95,9 @@ export async function beginResourceUpload(input: {
     if (!unit || (input.subjectId && unit.curriculumSubjectId !== input.subjectId)) return { kind: 'INVALID_ACADEMIC_LINK' as const };
   }
   if (input.topicId) {
-    const topic = await prisma.curriculumTopic.findFirst({ where: { id: input.topicId, unit: { ...(input.unitId ? { id: input.unitId } : {}), subject: { curriculum: { collegeId: input.collegeId } } } }, select: { id: true } });
-    if (!topic || !input.unitId) return { kind: 'INVALID_ACADEMIC_LINK' as const };
+    if (!input.unitId) return { kind: 'INVALID_ACADEMIC_LINK' as const };
+    const topic = await prisma.curriculumTopic.findFirst({ where: { id: input.topicId, unit: { id: input.unitId, subject: { curriculum: { collegeId: input.collegeId } } } }, select: { id: true } });
+    if (!topic) return { kind: 'INVALID_ACADEMIC_LINK' as const };
   }
 
   const config = storageConfig();
