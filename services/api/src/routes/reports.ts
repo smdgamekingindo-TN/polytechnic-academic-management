@@ -4,7 +4,9 @@ import { prisma } from '../db/prisma.js';
 import { authenticate } from '../middleware/authentication.js';
 import { RequestValidationError } from '../middleware/validation.js';
 import {
+  getFacultyWorkloadReport,
   getSectionAttendanceSummary,
+  getSemesterSummaryReport,
   getStudentAttendanceHistory,
   getStudentMarksReport,
   getSubjectAttendanceSummary,
@@ -180,6 +182,33 @@ router.get('/reports/student-marks', async (request, response, next) => {
     return;
   }
 
+  response.status(200).json({ report });
+});
+
+router.get('/reports/faculty-workload', async (request, response) => {
+  const report = await getFacultyWorkloadReport({
+    collegeId: request.auth!.collegeId,
+    role: request.auth!.role,
+    branchIds: request.auth!.branchIds,
+    teacherId: request.auth!.teacherId,
+  });
+  response.status(200).json({ report });
+});
+
+router.get('/reports/semester-summary', async (request, response, next) => {
+  const parsed = z.object({ semesterId: z.string().uuid() }).safeParse({
+    semesterId: request.query.semesterId,
+  });
+  if (!parsed.success) {
+    next(new RequestValidationError(parsed.error.issues));
+    return;
+  }
+  const report = await getSemesterSummaryReport({
+    collegeId: request.auth!.collegeId,
+    role: request.auth!.role,
+    branchIds: request.auth!.branchIds,
+    semesterId: parsed.data.semesterId,
+  });
   response.status(200).json({ report });
 });
 

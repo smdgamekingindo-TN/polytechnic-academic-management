@@ -25,6 +25,7 @@ import { importRouter } from './routes/imports.js';
 import { marksRouter } from './routes/marks.js';
 import { aiConfigurationRouter } from './routes/ai-configuration.js';
 import { questionPaperRouter } from './routes/question-papers.js';
+import { allocationsRouter } from './routes/allocations.js';
 
 export type DatabaseHealthCheck = () => Promise<void>;
 
@@ -62,6 +63,7 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   app.use('/api/v1', marksRouter);
   app.use('/api/v1', aiConfigurationRouter);
   app.use('/api/v1', questionPaperRouter);
+  app.use('/api/v1', allocationsRouter);
   app.use((_request, response) => response.status(404).json({ error: { code: 'NOT_FOUND', message: 'The requested resource was not found.' } }));
   app.use(errorHandler);
   return app;

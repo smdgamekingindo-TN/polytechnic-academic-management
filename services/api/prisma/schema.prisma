@@ -856,3 +856,52 @@ model QuestionPaperVersion {
   @@unique([questionPaperId, version])
   @@map("question_paper_versions")
 }
+
+model PracticalBatch {
+  id             String   @id @default(uuid()) @db.Uuid
+  collegeId      String   @db.Uuid @map("college_id")
+  sectionId      String   @db.Uuid @map("section_id")
+  subjectId      String   @db.Uuid @map("subject_id")
+  teacherId      String   @db.Uuid @map("teacher_id")
+  roomId         String   @db.Uuid @map("room_id")
+  name           String   @db.VarChar(80)
+  studentIds     String[] @default([]) @map("student_ids")
+  dayOfWeek      Int?     @map("day_of_week")
+  startsAtMinute Int?     @map("starts_at_minute")
+  endsAtMinute   Int?     @map("ends_at_minute")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@index([collegeId, sectionId])
+  @@index([roomId, dayOfWeek])
+  @@map("practical_batches")
+}
+
+model ExamSession {
+  id             String               @id @default(uuid()) @db.Uuid
+  collegeId      String               @db.Uuid @map("college_id")
+  title          String               @db.VarChar(160)
+  examDate       DateTime             @db.Date @map("exam_date")
+  startsAtMinute Int                  @map("starts_at_minute")
+  endsAtMinute   Int                  @map("ends_at_minute")
+  createdAt      DateTime             @default(now()) @map("created_at")
+  updatedAt      DateTime             @updatedAt @map("updated_at")
+  allocations    ExamRoomAllocation[]
+
+  @@index([collegeId, examDate])
+  @@map("exam_sessions")
+}
+
+model ExamRoomAllocation {
+  id                   String      @id @default(uuid()) @db.Uuid
+  examSessionId        String      @db.Uuid @map("exam_session_id")
+  roomId               String      @db.Uuid @map("room_id")
+  invigilatorTeacherId String?     @db.Uuid @map("invigilator_teacher_id")
+  studentIds           String[]    @default([]) @map("student_ids")
+  createdAt            DateTime    @default(now()) @map("created_at")
+  examSession          ExamSession @relation(fields: [examSessionId], references: [id], onDelete: Cascade)
+
+  @@unique([examSessionId, roomId])
+  @@index([examSessionId])
+  @@map("exam_room_allocations")
+}

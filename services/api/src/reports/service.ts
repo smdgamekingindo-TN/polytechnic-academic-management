@@ -479,3 +479,94 @@ export async function getStudentMarksReport(input: {
     })),
   };
 }
+
+export async function getFacultyWorkloadReport(input: {
+  collegeId: string;
+  role: Role;
+  branchIds: string[];
+  teacherId?: string | null;
+}) {
+  const teachers = await prisma.teacher.findMany({
+    where: {
+      collegeId: input.collegeId,
+      ...(input.role === 'TEACHER' ? { id: input.teacherId ?? '__no_teacher__' } : {}),
+    },
+    orderBy: [{ fullName: 'asc' }],
+    select: {
+      id: true,
+      teacherCode: true,
+      fullName: true,
+      assignments: {
+        where: input.role === 'HOD' ? { section: { branchId: { in: input.branchIds } } } : {},
+        select: {
+          id: true,
+          subject: { select: { code: true, name: true, type: true } },
+          section: { select: { name: true, branch: { select: { code: true } } } },
+          timetableRequirement: {
+            select: { theoryPeriodsPerWeek: true, practicalPeriodsPerWeek: true },
+          },
+        },
+      },
+    },
+  });
+
+  return {
+    teachers: teachers.map((t) => {
+      let theoryPeriods = 0;
+      let practicalPeriods = 0;
+      for (const a of t.assignments) {
+        theoryPeriods += a.timetableRequirement?.theoryPeriodsPerWeek ?? 0;
+        practicalPeriods += a.timetableRequirement?.practicalPeriodsPerWeek ?? 0;
+      }
+      return {
+        teacherId: t.id,
+        teacherCode: t.teacherCode,
+        fullName: t.fullName,
+        assignmentCount: t.assignments.length,
+        theoryPeriodsPerWeek: theoryPeriods,
+        practicalPeriodsPerWeek: practicalPeriods,
+        totalPeriodsPerWeek: theoryPeriods + practicalPeriods,
+      };
+    }),
+  };
+}
+
+export async function getSemesterSummaryReport(input: {
+  collegeId: string;
+  role: Role;
+  branchIds: string[];
+  semesterId: string;
+}) {
+  const sections = await prisma.section.findMany({
+    where: {
+      semesterId: input.semesterId,
+      branch: {
+        collegeId: input.collegeId,
+        ...(input.role === 'HOD' ? { id: { in: input.branchIds } } : {}),
+      },
+    },
+    orderBy: [{ branch: { code: 'asc' } }, { yearOfStudy: 'asc' }, { name: 'asc' }],
+    select: {
+      id: true,
+      name: true,
+      yearOfStudy: true,
+      branch: { select: { code: true, name: true } },
+      _count: {
+        select: { enrollments: true, teachingAssignments: true },
+      },
+    },
+  });
+
+  return {
+    semesterId: input.semesterId,
+    sections: sections.map((s) => ({
+      sectionId: s.id,
+      branchCode: s.branch.code,
+      branchName: s.branch.name,
+      yearOfStudy: s.yearOfStudy,
+      sectionName: s.name,
+      studentCount: s._count.enrollments,
+      assignmentCount: s._count.teachingAssignments,
+    })),
+  };
+}

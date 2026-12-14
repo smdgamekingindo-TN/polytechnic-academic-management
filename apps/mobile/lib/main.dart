@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'academic_calculators_screen.dart';
+import 'allocations_screen.dart';
 import 'attendance_analytics_screen.dart';
 import 'attendance_draft_store.dart';
 import 'college_management_screen.dart';
@@ -18,6 +19,7 @@ import 'pams_api.dart';
 import 'pams_shell.dart';
 import 'pams_theme.dart';
 import 'question_papers_screen.dart';
+import 'reports_screen.dart';
 import 'resources_screen.dart';
 import 'session_controller.dart';
 import 'timetable_screen.dart';
@@ -249,6 +251,28 @@ class _PamsHomePageState extends State<PamsHomePage> {
         icon: Icons.folder_shared_outlined,
         selectedIcon: Icons.folder_shared,
         builder: (_) => ResourcesScreen(
+          api: _api,
+          sessionController: _sessionController,
+          user: _user!,
+        ),
+      ),
+      WorkspaceDestination(
+        id: 'allocations',
+        label: 'Allocations',
+        icon: Icons.grid_view_outlined,
+        selectedIcon: Icons.grid_view,
+        builder: (_) => AllocationsScreen(
+          api: _api,
+          sessionController: _sessionController,
+          user: _user!,
+        ),
+      ),
+      WorkspaceDestination(
+        id: 'reports',
+        label: 'Reports',
+        icon: Icons.bar_chart_outlined,
+        selectedIcon: Icons.bar_chart,
+        builder: (_) => ReportsScreen(
           api: _api,
           sessionController: _sessionController,
           user: _user!,

@@ -1207,6 +1207,111 @@ class PamsApi {
     return res.bodyBytes;
   }
 
+  // Practical & Exam Allocation
+  Future<List<Map<String, dynamic>>> listPracticalBatches(
+    String token, {
+    String? sectionId,
+  }) async {
+    final query = sectionId == null
+        ? ''
+        : '?sectionId=${Uri.encodeQueryComponent(sectionId)}';
+    return _items(
+        await _request('/practical-batches$query', token: token), 'batches');
+  }
+
+  Future<Map<String, dynamic>> createPracticalBatch(
+    String token, {
+    required String sectionId,
+    required String subjectId,
+    required String teacherId,
+    required String roomId,
+    required String name,
+    required List<String> studentIds,
+    List<String>? requiredEquipment,
+    int? dayOfWeek,
+    int? startsAtMinute,
+    int? endsAtMinute,
+  }) async =>
+      (await _request('/practical-batches', token: token, method: 'POST', body: {
+        'sectionId': sectionId,
+        'subjectId': subjectId,
+        'teacherId': teacherId,
+        'roomId': roomId,
+        'name': name,
+        'studentIds': studentIds,
+        if (requiredEquipment != null && requiredEquipment.isNotEmpty)
+          'requiredEquipment': requiredEquipment,
+        if (dayOfWeek != null) 'dayOfWeek': dayOfWeek,
+        if (startsAtMinute != null) 'startsAtMinute': startsAtMinute,
+        if (endsAtMinute != null) 'endsAtMinute': endsAtMinute,
+      }))['batch'] as Map<String, dynamic>;
+
+  Future<void> deletePracticalBatch(String token, String batchId) async {
+    await _request('/practical-batches/${Uri.encodeComponent(batchId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<List<Map<String, dynamic>>> listExamSessions(String token) async =>
+      _items(await _request('/exam-sessions', token: token), 'sessions');
+
+  Future<Map<String, dynamic>> createExamSession(
+    String token, {
+    required String title,
+    required String examDate,
+    required int startsAtMinute,
+    required int endsAtMinute,
+  }) async =>
+      (await _request('/exam-sessions', token: token, method: 'POST', body: {
+        'title': title,
+        'examDate': examDate,
+        'startsAtMinute': startsAtMinute,
+        'endsAtMinute': endsAtMinute,
+      }))['session'] as Map<String, dynamic>;
+
+  Future<void> deleteExamSession(String token, String sessionId) async {
+    await _request('/exam-sessions/${Uri.encodeComponent(sessionId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<Map<String, dynamic>> allocateExamRoom(
+    String token,
+    String sessionId, {
+    required String roomId,
+    String? invigilatorTeacherId,
+    required List<String> studentIds,
+  }) async =>
+      (await _request(
+        '/exam-sessions/${Uri.encodeComponent(sessionId)}/rooms',
+        token: token,
+        method: 'POST',
+        body: {
+          'roomId': roomId,
+          if (invigilatorTeacherId != null)
+            'invigilatorTeacherId': invigilatorTeacherId,
+          'studentIds': studentIds,
+        },
+      ))['allocation'] as Map<String, dynamic>;
+
+  Future<String> exportExamSeatingCsv(String token, String sessionId) =>
+      _requestText(
+        '/exam-sessions/${Uri.encodeComponent(sessionId)}/export',
+        token: token,
+      );
+
+  // Additional Reports
+  Future<Map<String, dynamic>> facultyWorkloadReport(String token) async =>
+      (await _request('/reports/faculty-workload', token: token))['report']
+          as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> semesterSummaryReport(
+    String token,
+    String semesterId,
+  ) async =>
+      (await _request(
+        '/reports/semester-summary?semesterId=${Uri.encodeQueryComponent(semesterId)}',
+        token: token,
+      ))['report'] as Map<String, dynamic>;
+
   static List<Map<String, dynamic>> _items(
     Map<String, dynamic> response,
     String key,

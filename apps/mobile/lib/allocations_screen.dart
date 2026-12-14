@@ -1,0 +1,604 @@
+import 'dart:io';
+
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+
+import 'pams_api.dart';
+import 'session_controller.dart';
+
+class AllocationsScreen extends StatefulWidget {
+  const AllocationsScreen({
+    super.key,
+    required this.api,
+    required this.sessionController,
+    required this.user,
+  });
+
+  final PamsApi api;
+  final SessionController sessionController;
+  final Map<String, dynamic> user;
+
+  @override
+  State<AllocationsScreen> createState() => _AllocationsScreenState();
+}
+
+class _AllocationsScreenState extends State<AllocationsScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs = TabController(length: 2, vsync: this);
+
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+  String? _notice;
+
+  List<Map<String, dynamic>> _branches = [];
+  List<Map<String, dynamic>> _sections = [];
+  List<Map<String, dynamic>> _subjects = [];
+  List<Map<String, dynamic>> _teachers = [];
+  List<Map<String, dynamic>> _rooms = [];
+  List<Map<String, dynamic>> _students = [];
+  List<Map<String, dynamic>> _batches = [];
+  List<Map<String, dynamic>> _examSessions = [];
+
+  String? _selectedBranchId;
+  String? _selectedSectionId;
+
+  String get _role =>
+      (widget.user['role'] as String? ?? 'TEACHER').toUpperCase();
+  bool get _canManage => _role == 'ADMIN' || _role == 'HOD';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAll();
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<T> _runAuth<T>(Future<T> Function(String token) action) =>
+      widget.sessionController.runAuthenticated(action);
+
+  Future<void> _loadAll() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      await _runAuth((token) async {
+        final branches = await widget.api.listBranches(token);
+        final branchId = _selectedBranchId != null &&
+                branches.any((b) => b['id'] == _selectedBranchId)
+            ? _selectedBranchId
+            : (branches.isNotEmpty ? branches.first['id'] as String : null);
+        final sections = branchId != null
+            ? await widget.api.listSections(token, branchId)
+            : <Map<String, dynamic>>[];
+        final sectionId = _selectedSectionId != null &&
+                sections.any((s) => s['id'] == _selectedSectionId)
+            ? _selectedSectionId
+            : (sections.isNotEmpty ? sections.first['id'] as String : null);
+
+        final subjects = await widget.api.listSubjects(token, branchId: branchId);
+        final teachers = await widget.api.listTeachers(token);
+        final rooms = await widget.api.listRooms(token);
+        final students = sectionId != null
+            ? await widget.api.students(token, sectionId)
+            : <Map<String, dynamic>>[];
+        final batches = await widget.api.listPracticalBatches(
+          token,
+          sectionId: sectionId,
+        );
+        final exams = await widget.api.listExamSessions(token);
+
+        if (!mounted) return;
+        setState(() {
+          _branches = branches;
+          _selectedBranchId = branchId;
+          _sections = sections;
+          _selectedSectionId = sectionId;
+          _subjects = subjects;
+          _teachers = teachers;
+          _rooms = rooms;
+          _students = students;
+          _batches = batches;
+          _examSessions = exams;
+        });
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Practical & Exam Allocation'),
+        actions: [
+          IconButton(
+            tooltip: 'Refresh',
+            onPressed: _loading || _busy ? null : _loadAll,
+            icon: const Icon(Icons.refresh),
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabs,
+          tabs: const [
+            Tab(text: 'Practical Batches'),
+            Tab(text: 'Exam Room Seating'),
+          ],
+        ),
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : Column(
+              children: [
+                if (_error != null)
+                  Container(
+                    width: double.infinity,
+                    color: const Color(0xFFFEE2E2),
+                    padding: const EdgeInsets.all(10),
+                    child: Text(_error!,
+                        style: const TextStyle(color: Color(0xFF991B1B))),
+                  ),
+                if (_notice != null)
+                  Container(
+                    width: double.infinity,
+                    color: const Color(0xFFEEF2FF),
+                    padding: const EdgeInsets.all(10),
+                    child: Text(_notice!),
+                  ),
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabs,
+                    children: [
+                      _buildPracticalTab(),
+                      _buildExamTab(),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+    );
+  }
+
+  Widget _buildPracticalTab() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Wrap(
+          spacing: 12,
+          runSpacing: 8,
+          children: [
+            SizedBox(
+              width: 240,
+              child: DropdownButtonFormField<String>(
+                value: _selectedBranchId,
+                decoration: const InputDecoration(labelText: 'Branch'),
+                items: [
+                  for (final b in _branches)
+                    DropdownMenuItem(
+                      value: b['id'] as String,
+                      child: Text('${b['code']} — ${b['name']}'),
+                    ),
+                ],
+                onChanged: (v) async {
+                  _selectedBranchId = v;
+                  _selectedSectionId = null;
+                  await _loadAll();
+                },
+              ),
+            ),
+            SizedBox(
+              width: 240,
+              child: DropdownButtonFormField<String>(
+                value: _selectedSectionId,
+                decoration: const InputDecoration(labelText: 'Section'),
+                items: [
+                  for (final s in _sections)
+                    DropdownMenuItem(
+                      value: s['id'] as String,
+                      child: Text('Year ${s['yearOfStudy']} • ${s['name']}'),
+                    ),
+                ],
+                onChanged: (v) async {
+                  _selectedSectionId = v;
+                  await _loadAll();
+                },
+              ),
+            ),
+            if (_canManage &&
+                _selectedSectionId != null &&
+                _subjects.isNotEmpty &&
+                _teachers.isNotEmpty &&
+                _rooms.isNotEmpty &&
+                _students.isNotEmpty)
+              FilledButton.icon(
+                onPressed: _busy ? null : _createPracticalBatchDialog,
+                icon: const Icon(Icons.add),
+                label: const Text('Allocate Practical Batch'),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (_batches.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No practical batches allocated for this section.'),
+            ),
+          )
+        else
+          for (final b in _batches)
+            Card(
+              child: ListTile(
+                title: Text(b['name'] as String? ?? 'Batch'),
+                subtitle: Text(
+                  'Students: ${(b['studentIds'] as List?)?.length ?? 0}'
+                  '${b['dayOfWeek'] != null ? ' • Day ${b['dayOfWeek']}' : ''}',
+                ),
+                trailing: _canManage
+                    ? IconButton(
+                        icon: const Icon(Icons.delete_outline),
+                        onPressed: () async {
+                          await _runAuth((t) => widget.api
+                              .deletePracticalBatch(t, b['id'] as String));
+                          await _loadAll();
+                        },
+                      )
+                    : null,
+              ),
+            ),
+      ],
+    );
+  }
+
+  Widget _buildExamTab() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Examination Sessions (${_examSessions.length})',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                if (_canManage)
+                  FilledButton.icon(
+                    onPressed: _busy ? null : _createExamSessionDialog,
+                    icon: const Icon(Icons.add),
+                    label: const Text('New Exam Session'),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (_examSessions.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No examination sessions scheduled yet.'),
+            ),
+          )
+        else
+          for (final session in _examSessions)
+            Card(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            session['title'] as String? ?? 'Exam Session',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                        ),
+                        if (_canManage)
+                          IconButton(
+                            icon: const Icon(Icons.delete_outline),
+                            onPressed: () async {
+                              await _runAuth((t) => widget.api
+                                  .deleteExamSession(t, session['id'] as String));
+                              await _loadAll();
+                            },
+                          ),
+                      ],
+                    ),
+                    Text(
+                      'Date: ${(session['examDate'] as String? ?? '').split('T').first} • '
+                      'Rooms allocated: ${(session['allocations'] as List?)?.length ?? 0}',
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        if (_canManage && _rooms.isNotEmpty && _students.isNotEmpty)
+                          FilledButton.tonalIcon(
+                            onPressed: _busy
+                                ? null
+                                : () => _allocateExamRoomDialog(
+                                    session['id'] as String),
+                            icon: const Icon(Icons.meeting_room_outlined),
+                            label: const Text('Allocate Room & Seating'),
+                          ),
+                        OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () =>
+                                  _exportSeating(session['id'] as String),
+                          icon: const Icon(Icons.download_outlined),
+                          label: const Text('Export Seating CSV'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+      ],
+    );
+  }
+
+  Future<void> _createPracticalBatchDialog() async {
+    final nameCtrl = TextEditingController(text: 'Batch A');
+    final equipCtrl = TextEditingController();
+    var subjectId = _subjects.first['id'] as String;
+    var teacherId = _teachers.first['id'] as String;
+    var roomId = _rooms.first['id'] as String;
+    final selectedStudents = <String>{
+      for (final s in _students.take(20)) s['id'] as String,
+    };
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Allocate Practical Batch'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: nameCtrl,
+                  decoration: const InputDecoration(labelText: 'Batch Name'),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: subjectId,
+                  decoration: const InputDecoration(labelText: 'Subject'),
+                  items: [
+                    for (final s in _subjects)
+                      DropdownMenuItem(
+                        value: s['id'] as String,
+                        child: Text('${s['code']} — ${s['name']}'),
+                      ),
+                  ],
+                  onChanged: (v) => setDialogState(() => subjectId = v!),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: teacherId,
+                  decoration: const InputDecoration(labelText: 'Instructor'),
+                  items: [
+                    for (final t in _teachers)
+                      DropdownMenuItem(
+                        value: t['id'] as String,
+                        child: Text(t['fullName'] as String),
+                      ),
+                  ],
+                  onChanged: (v) => setDialogState(() => teacherId = v!),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: roomId,
+                  decoration: const InputDecoration(labelText: 'Laboratory'),
+                  items: [
+                    for (final r in _rooms)
+                      DropdownMenuItem(
+                        value: r['id'] as String,
+                        child: Text('${r['code']} (cap ${r['capacity']})'),
+                      ),
+                  ],
+                  onChanged: (v) => setDialogState(() => roomId = v!),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: equipCtrl,
+                  decoration: const InputDecoration(
+                    labelText: 'Required equipment (comma separated)',
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text('Selected ${selectedStudents.length} students from section'),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Allocate'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      try {
+        final reqEquip = equipCtrl.text
+            .split(',')
+            .map((e) => e.trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        await _runAuth((t) => widget.api.createPracticalBatch(
+              t,
+              sectionId: _selectedSectionId!,
+              subjectId: subjectId,
+              teacherId: teacherId,
+              roomId: roomId,
+              name: nameCtrl.text.trim(),
+              studentIds: selectedStudents.toList(),
+              requiredEquipment: reqEquip,
+            ));
+        _notice = 'Practical batch allocated.';
+        await _loadAll();
+      } catch (e) {
+        if (mounted) setState(() => _error = e.toString());
+      }
+    }
+    nameCtrl.dispose();
+    equipCtrl.dispose();
+  }
+
+  Future<void> _createExamSessionDialog() async {
+    final titleCtrl = TextEditingController();
+    final dateCtrl = TextEditingController(
+      text: DateTime.now().toIso8601String().split('T').first,
+    );
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Create Exam Session'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Exam Title'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: dateCtrl,
+              decoration: const InputDecoration(labelText: 'Date (YYYY-MM-DD)'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      try {
+        await _runAuth((t) => widget.api.createExamSession(
+              t,
+              title: titleCtrl.text.trim(),
+              examDate: dateCtrl.text.trim(),
+              startsAtMinute: 600,
+              endsAtMinute: 780,
+            ));
+        await _loadAll();
+      } catch (e) {
+        if (mounted) setState(() => _error = e.toString());
+      }
+    }
+    titleCtrl.dispose();
+    dateCtrl.dispose();
+  }
+
+  Future<void> _allocateExamRoomDialog(String sessionId) async {
+    var roomId = _rooms.first['id'] as String;
+    final selectedStudents = <String>{
+      for (final s in _students) s['id'] as String,
+    };
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Allocate Exam Room'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                value: roomId,
+                decoration: const InputDecoration(labelText: 'Room'),
+                items: [
+                  for (final r in _rooms)
+                    DropdownMenuItem(
+                      value: r['id'] as String,
+                      child: Text('${r['code']} (cap ${r['capacity']})'),
+                    ),
+                ],
+                onChanged: (v) => setDialogState(() => roomId = v!),
+              ),
+              const SizedBox(height: 8),
+              Text('Assigning ${selectedStudents.length} students from current section'),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Allocate'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true) {
+      try {
+        await _runAuth((t) => widget.api.allocateExamRoom(
+              t,
+              sessionId,
+              roomId: roomId,
+              studentIds: selectedStudents.toList(),
+            ));
+        _notice = 'Exam room seating allocated.';
+        await _loadAll();
+      } catch (e) {
+        if (mounted) setState(() => _error = e.toString());
+      }
+    }
+  }
+
+  Future<void> _exportSeating(String sessionId) async {
+    try {
+      final csv = await _runAuth(
+        (t) => widget.api.exportExamSeatingCsv(t, sessionId),
+      );
+      final outPath = p.join(
+        Directory.systemTemp.path,
+        'pams_exam_seating_$sessionId.csv',
+      );
+      await File(outPath).writeAsString(csv);
+      await Clipboard.setData(ClipboardData(text: csv));
+      if (mounted) {
+        setState(() {
+          _notice = 'Exam seating CSV exported to $outPath (and copied).';
+        });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+}
