@@ -46,7 +46,7 @@ export async function listResources(input: {
       ...(input.semester ? { semester: input.semester } : {}),
       ...(input.subjectId ? { curriculumSubjectId: input.subjectId } : {}),
       ...(input.resourceType ? { resourceType: input.resourceType } : {}),
-      ...(input.search ? { OR: [{ title: { contains: input.search, mode: 'insensitive' } }, { fileName: { contains: input.search, mode: 'insensitive' } }] } : {}),
+      ...(input.search ? { AND: [{ OR: [{ title: { contains: input.search, mode: 'insensitive' } }, { fileName: { contains: input.search, mode: 'insensitive' } }] }] } : {}),
     },
     orderBy: { createdAt: 'desc' },
     select: {
