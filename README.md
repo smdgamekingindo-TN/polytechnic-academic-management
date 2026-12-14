@@ -50,9 +50,6 @@ All resources are scoped to the authenticated college. Room branch links are val
 - Calculators and generators must operate from local data without network requests; synchronization is optional when connectivity returns.
 - Face recognition and biometric attendance are out of scope; attendance is teacher-controlled and manual.
 - Attendance and marks conflicts must never be silently overwritten.
-- Face recognition is not proof of full-period presence; results require teacher review.
-- Never automatically mark unrecognized students absent.
-- Biometric collection remains disabled until privacy, legal, security, accuracy and fallback approvals are complete.
 - Use synthetic data only. Never commit secrets, production credentials or real student records.
 
 ## Documentation
@@ -61,7 +58,6 @@ All resources are scoped to the authenticated college. Room branch links are val
 - [Architecture](docs/architecture/ARCHITECTURE.md)
 - [Offline synchronization](docs/architecture/OFFLINE_SYNC.md)
 - [Offline academic toolkit scope](docs/product/OFFLINE_ACADEMIC_TOOLKIT.md)
-- [Biometric attendance](docs/security/BIOMETRIC_ATTENDANCE.md)
 - [Security and privacy](docs/security/SECURITY_PRIVACY.md)
 - [Roadmap](ROADMAP.md)
 - [Project checklist](docs/PROJECT_TODO.md)
