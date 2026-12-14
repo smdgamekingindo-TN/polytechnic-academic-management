@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { UserRole } from '../api';
 
-export type WorkspaceView = 'home' | 'setup' | 'timetable' | 'attendance' | 'reports' | 'marks';
+export type WorkspaceView = 'home' | 'setup' | 'timetable' | 'attendance' | 'reports' | 'marks' | 'settings';
 
 type NavItem = {
   id: WorkspaceView;
@@ -17,6 +17,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'setup', label: 'College setup', shortLabel: 'CS', roles: ['ADMIN', 'HOD'] },
   { id: 'reports', label: 'Reports', shortLabel: 'RP', roles: ['ADMIN', 'HOD', 'TEACHER'] },
   { id: 'marks', label: 'Marks', shortLabel: 'MK', roles: ['ADMIN', 'HOD', 'TEACHER'] },
+  { id: 'settings', label: 'AI configuration', shortLabel: 'AI', roles: ['ADMIN'] },
 ];
 
 type Props = {
