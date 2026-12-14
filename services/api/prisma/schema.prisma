@@ -59,6 +59,7 @@ model College {
   branches      Branch[]
   curriculums   Curriculum[]
   resources     AcademicResource[]
+  aiConfiguration CollegeAiConfiguration?
   academicYears AcademicYear[]
   students      Student[]
   teachers  Teacher[]
@@ -691,4 +692,21 @@ model AcademicResource {
   @@index([curriculumId, branchId, semester])
   @@index([curriculumSubjectId, unitId, topicId])
   @@map("academic_resources")
+}
+
+
+model CollegeAiConfiguration {
+  id                String   @id @default(uuid()) @db.Uuid
+  collegeId         String   @unique @db.Uuid @map("college_id")
+  provider          String   @default("GEMINI") @db.VarChar(24)
+  model             String   @default("gemini-2.5-flash") @db.VarChar(80)
+  encryptedApiKey   String   @map("encrypted_api_key")
+  encryptionIv      String   @map("encryption_iv")
+  encryptionTag     String   @map("encryption_tag")
+  enabled           Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at")
+  updatedAt         DateTime @updatedAt @map("updated_at")
+  college           College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+
+  @@map("college_ai_configurations")
 }

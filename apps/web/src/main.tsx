@@ -9,6 +9,7 @@ import './styles.css';
 import { AttendancePanel } from './AttendancePanel';
 import { MarksPanel } from './MarksPanel';
 import { ReportsPanel } from './ReportsPanel';
+import { AiSettingsPanel } from './AiSettingsPanel';
 import { CollegeSetupPanel } from './CollegeSetupPanel';
 import { AppShell, type WorkspaceView } from './components/AppShell';
 
@@ -189,7 +190,7 @@ function App(): React.JSX.Element {
       busy={busy}
       onLogout={handleLogout}
     >
-      {view === 'setup' && isManager ? <CollegeSetupPanel session={session} branches={branches} onBranchesChanged={reloadBranches} /> : view === 'reports' ? <ReportsPanel session={session} branches={branches} /> : view === 'attendance' ? <AttendancePanel session={session} branches={branches} /> : view === 'marks' ? <MarksPanel session={session} /> : view === 'home' ? <>
+      {view === 'settings' && session.user.role === 'ADMIN' ? <AiSettingsPanel session={session} /> : view === 'setup' && isManager ? <CollegeSetupPanel session={session} branches={branches} onBranchesChanged={reloadBranches} /> : view === 'reports' ? <ReportsPanel session={session} branches={branches} /> : view === 'attendance' ? <AttendancePanel session={session} branches={branches} /> : view === 'marks' ? <MarksPanel session={session} /> : view === 'home' ? <>
         <section className="welcome"><p className="eyebrow">YOUR WORKSPACE</p><h1>Welcome, {session.user.fullName.split(' ')[0]}.</h1><p className="intro">You are signed in as {session.user.role.toLowerCase()}. Choose a module to continue.</p></section>
         <section className="module-grid" aria-label="PAMS modules">
           {isManager ? <button className="module-card module-action" onClick={() => setView('setup')}><span>01</span><h2>College setup</h2><p>Branches, academic years, teachers, subjects and rooms.</p><small>Open college setup →</small></button> : <article className="module-card"><span>01</span><h2>College setup</h2><p>Branches, semesters, sections, students and staff.</p><small>Admin / HOD workspace</small></article>}

@@ -399,3 +399,32 @@ export async function saveAssessmentMarks(accessToken: string, assessmentId: str
 export async function finalizeAssessment(accessToken: string, assessmentId: string): Promise<void> {
   await postJson<{ assessment: { id: string; status: 'FINALIZED' } }>(`/assessments/${encodeURIComponent(assessmentId)}/finalize`, accessToken);
 }
+
+
+export type AiConfiguration = {
+  provider: 'GEMINI';
+  configured: boolean;
+  enabled: boolean;
+  model: string;
+  updatedAt: string | null;
+};
+export async function getAiConfiguration(accessToken: string): Promise<AiConfiguration> {
+  const result = await authenticatedRequest<{ configuration: AiConfiguration }>('/admin/ai-configuration', accessToken);
+  return result.configuration;
+}
+export async function saveAiConfiguration(accessToken: string, payload: { apiKey?: string; model: string; enabled: boolean }): Promise<AiConfiguration> {
+  const response = await fetchWithAuth('/admin/ai-configuration', accessToken, {
+    method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+  });
+  if (!response.ok) throw await readError(response);
+  return (await response.json() as { configuration: AiConfiguration }).configuration;
+}
+export async function testAiConfiguration(accessToken: string): Promise<{ connected: true; provider: 'GEMINI'; model: string }> {
+  const response = await fetchWithAuth('/admin/ai-configuration/test', accessToken, { method: 'POST' });
+  if (!response.ok) throw await readError(response);
+  return await response.json() as { connected: true; provider: 'GEMINI'; model: string };
+}
+export async function deleteAiConfiguration(accessToken: string): Promise<void> {
+  const response = await fetchWithAuth('/admin/ai-configuration', accessToken, { method: 'DELETE' });
+  if (!response.ok) throw await readError(response);
+}

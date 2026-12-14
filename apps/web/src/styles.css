@@ -372,3 +372,17 @@ button:disabled { opacity: .6; cursor: not-allowed; }
   .marks-layout { grid-template-columns: minmax(0, 1fr); }
   .section-card-heading { flex-direction: column; }
 }
+
+
+.ai-settings-card { max-width: 760px; background: var(--surface, #fff); border: 1px solid var(--border, #e4e7ec); border-radius: 18px; padding: 28px; box-shadow: 0 8px 28px rgba(16,24,40,.04); }
+.ai-settings-card h2 { margin: 0 0 8px; font-size: 1.25rem; }
+.ai-settings-card .muted { color: var(--muted, #667085); line-height: 1.6; }
+.ai-settings-form { display: grid; gap: 16px; margin-top: 24px; }
+.ai-settings-form label { display: grid; gap: 7px; font-weight: 600; font-size: .9rem; }
+.ai-settings-form input, .ai-settings-form select { width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--border, #d0d5dd); border-radius: 9px; background: var(--surface, #fff); color: inherit; font: inherit; }
+.ai-settings-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.ai-settings-status { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 10px; background: var(--surface-muted, #f5f7fa); margin: 18px 0; }
+.ai-settings-status strong { font-size: .9rem; }
+.ai-settings-help { font-size: .85rem; color: var(--muted, #667085); line-height: 1.6; }
+.ai-settings-toggle { display: flex !important; align-items: center; grid-template-columns: auto 1fr; }
+.ai-settings-toggle input { width: 18px; min-height: 18px; }
