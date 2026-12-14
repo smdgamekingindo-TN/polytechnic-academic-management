@@ -44,6 +44,12 @@ enum AssessmentStatus {
   FINALIZED
 }
 
+enum ResourceStatus {
+  UPLOADING
+  READY
+  ARCHIVED
+}
+
 model College {
   id        String     @id @default(uuid()) @db.Uuid
   name      String
@@ -52,6 +58,7 @@ model College {
   updatedAt DateTime   @updatedAt @map("updated_at")
   branches      Branch[]
   curriculums   Curriculum[]
+  resources     AcademicResource[]
   academicYears AcademicYear[]
   students      Student[]
   teachers  Teacher[]
@@ -75,6 +82,7 @@ model Branch {
   subjects  Subject[]
   curriculumLinks CurriculumBranch[]
   curriculumSubjects CurriculumSubject[]
+  resources AcademicResource[]
   userAccess UserBranchAccess[]
   rooms     Room[]
 
@@ -247,6 +255,7 @@ model User {
   attendanceCorrections AttendanceCorrection[]
   assessmentsCreated Assessment[]
   markCorrections MarkCorrection[]
+  uploadedResources AcademicResource[]
 
   @@index([collegeId, role])
   @@map("users")
@@ -545,6 +554,7 @@ model Curriculum {
   batches     CurriculumBatch[]
   branches    CurriculumBranch[]
   subjects    CurriculumSubject[]
+  resources   AcademicResource[]
 
   @@unique([collegeId, code])
   @@index([collegeId, isActive])
@@ -591,6 +601,7 @@ model CurriculumSubject {
   curriculum   Curriculum        @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
   branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
   units        CurriculumUnit[]
+  resources    AcademicResource[]
 
   @@unique([curriculumId, branchId, semester, code])
   @@index([curriculumId, branchId, semester])
@@ -607,6 +618,7 @@ model CurriculumUnit {
   updatedAt          DateTime           @updatedAt @map("updated_at")
   subject            CurriculumSubject  @relation(fields: [curriculumSubjectId], references: [id], onDelete: Cascade)
   topics             CurriculumTopic[]
+  resources          AcademicResource[]
 
   @@unique([curriculumSubjectId, number])
   @@index([curriculumSubjectId])
@@ -622,8 +634,44 @@ model CurriculumTopic {
   createdAt   DateTime       @default(now()) @map("created_at")
   updatedAt   DateTime       @updatedAt @map("updated_at")
   unit        CurriculumUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  resources   AcademicResource[]
 
   @@unique([unitId, number])
   @@index([unitId])
   @@map("curriculum_topics")
+}
+
+
+model AcademicResource {
+  id                  String         @id @default(uuid()) @db.Uuid
+  collegeId           String         @db.Uuid @map("college_id")
+  uploadedById        String         @db.Uuid @map("uploaded_by_id")
+  curriculumId        String?        @db.Uuid @map("curriculum_id")
+  branchId            String?        @db.Uuid @map("branch_id")
+  curriculumSubjectId String?        @db.Uuid @map("curriculum_subject_id")
+  unitId              String?        @db.Uuid @map("unit_id")
+  topicId             String?        @db.Uuid @map("topic_id")
+  semester            Int?
+  resourceType        String         @db.VarChar(40) @map("resource_type")
+  title               String         @db.VarChar(180)
+  description         String?
+  fileName            String         @db.VarChar(255) @map("file_name")
+  mimeType            String         @db.VarChar(120) @map("mime_type")
+  sizeBytes           BigInt         @map("size_bytes")
+  objectPath          String         @unique @map("object_path")
+  status              ResourceStatus @default(UPLOADING)
+  createdAt           DateTime       @default(now()) @map("created_at")
+  updatedAt           DateTime       @updatedAt @map("updated_at")
+  college             College        @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+  uploadedBy          User           @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+  curriculum          Curriculum?   @relation(fields: [curriculumId], references: [id], onDelete: SetNull)
+  branch              Branch?        @relation(fields: [branchId], references: [id], onDelete: SetNull)
+  subject             CurriculumSubject? @relation(fields: [curriculumSubjectId], references: [id], onDelete: SetNull)
+  unit                CurriculumUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
+  topic               CurriculumTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  @@index([collegeId, status, createdAt])
+  @@index([curriculumId, branchId, semester])
+  @@index([curriculumSubjectId, unitId, topicId])
+  @@map("academic_resources")
 }

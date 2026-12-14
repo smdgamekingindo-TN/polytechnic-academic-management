@@ -66,3 +66,23 @@ Send access tokens as `Authorization: Bearer <accessToken>`. Store refresh token
 Roles are Admin, HOD and Teacher. Admin account provisioning is deliberately bootstrap-only in this first slice; the authenticated endpoint provisions HOD and Teacher accounts within the Admin's college. HOD branch scope is explicit. Teacher accounts must link to a teacher profile; authorization for teacher operations must additionally check the teacher's current teaching assignments. All domain endpoints must use the authenticated college and role/scope rather than trusting client-supplied tenant IDs.
 
 This is an initial authentication foundation, not a complete production identity platform: password reset, MFA, email verification, account lockout policy, audit events for account administration, and a browser secure-cookie/BFF flow remain follow-up work. Do not expose the API publicly for production until those release requirements and deployment secrets are reviewed.
+
+
+## Shared academic resource library
+
+Resource files use a private Supabase Storage bucket. Configure these server-side environment variables before enabling uploads:
+
+- `SUPABASE_URL`
+- `SUPABASE_SERVICE_ROLE_KEY` — server-only secret; never place it in Android/desktop builds or logs.
+- `SUPABASE_STORAGE_BUCKET` — name of a private bucket created in Supabase Storage.
+
+The API creates short-lived signed upload URLs. Clients upload directly to storage, then call the completion endpoint. Downloads use short-lived signed URLs. The API currently accepts PDF, Office documents, plain text, PNG and JPEG files up to 25 MB.
+
+Resource endpoints:
+
+- `GET /api/v1/resources` — list resources in the authenticated college/branch scope; supports curriculum, branch, semester, subject, type and search filters.
+- `POST /api/v1/resources/upload` — Admin/Teacher: request a signed upload URL and create pending metadata.
+- `POST /api/v1/resources/:resourceId/complete` — verify the object exists and publish the resource to authorized users.
+- `GET /api/v1/resources/:resourceId/download` — obtain a short-lived download URL.
+
+Teacher uploads are available to authorized users in the associated branch as soon as upload completion succeeds; there is no Admin approval queue. Curriculum, subject, unit and topic links are validated against the college and branch scope. Create the bucket as private; do not enable public object access.
