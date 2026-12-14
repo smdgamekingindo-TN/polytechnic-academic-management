@@ -17,12 +17,14 @@ class CollegeManagementScreen extends StatefulWidget {
     required this.sessionController,
     required this.user,
     required this.onSignOut,
+    this.cacheStore,
   });
 
   final PamsApi api;
   final SessionController sessionController;
   final Map<String, dynamic> user;
   final Future<void> Function() onSignOut;
+  final OfflineCacheStore? cacheStore;
 
   @override
   State<CollegeManagementScreen> createState() =>
@@ -32,7 +34,8 @@ class CollegeManagementScreen extends StatefulWidget {
 class _CollegeManagementScreenState extends State<CollegeManagementScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 5, vsync: this);
-  final _cache = OfflineCacheStore();
+  late final OfflineCacheStore _cache =
+      widget.cacheStore ?? OfflineCacheStore();
 
   bool _loading = true;
   bool _showingCached = false;
