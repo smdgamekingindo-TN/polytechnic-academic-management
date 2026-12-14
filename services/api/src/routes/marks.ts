@@ -56,8 +56,12 @@ router.put('/assessments/:assessmentId/marks', validateBody(marksSchema), async 
     INVALID_REASON: { status: 400, code: 'INVALID_CORRECTION_REASON', message: 'A correction reason must contain at least three characters.' },
     STUDENT_OUTSIDE_SECTION: { status: 400, code: 'STUDENT_OUTSIDE_SECTION', message: 'Every student must be enrolled in the assigned section.' },
   };
+  if (result.kind === 'REPLAYED') {
+    response.status(200).json({ saved: request.body.entries.length, replayed: true });
+    return;
+  }
   if (result.kind !== 'OK') { const error = errors[result.kind]!; response.status(error.status).json({ error: { code: error.code, message: error.message } }); return; }
-  response.status(200).json({ saved: request.body.entries.length, ...(result.kind === 'REPLAYED' ? { replayed: true } : {}) });
+  response.status(200).json({ saved: request.body.entries.length });
 });
 router.post('/assessments/:assessmentId/finalize', requireRoles('ADMIN', 'HOD'), async (request, response) => {
   const result = await service.finalizeAssessment({
