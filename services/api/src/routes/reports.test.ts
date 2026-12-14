@@ -15,6 +15,7 @@ const { auth, service, prismaMock } = vi.hoisted(() => ({
     getSubjectAttendanceSummary: vi.fn(),
     getSubjectMarksReport: vi.fn(),
     getStudentMarksReport: vi.fn(),
+    getCoAttainmentReport: vi.fn(),
   },
   prismaMock: {
     college: { findUnique: vi.fn() },
@@ -141,5 +142,15 @@ describe('reports routes', () => {
       `/api/v1/reports/student-marks?studentId=${studentId}`,
     );
     expect(stuMarksRes.status).toBe(200);
+
+    service.getCoAttainmentReport.mockResolvedValue({
+      hasQuestionMarks: true,
+      outcomes: [{ code: 'CO1', attainmentPercentage: 82.5 }],
+    });
+    const coRes = await request(app()).get(
+      `/api/v1/reports/co-attainment?teachingAssignmentId=${assignmentId}`,
+    );
+    expect(coRes.status).toBe(200);
+    expect(coRes.body.report.outcomes[0].code).toBe('CO1');
   });
 });

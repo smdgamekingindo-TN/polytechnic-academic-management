@@ -633,6 +633,46 @@ class PamsApi {
         token: token,
       );
 
+  Future<Map<String, dynamic>> getAssessmentQuestions(
+    String token,
+    String assessmentId,
+  ) async =>
+      (await _request(
+        '/assessments/${Uri.encodeComponent(assessmentId)}/questions',
+        token: token,
+      ))['assessment'] as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> saveAssessmentQuestions(
+    String token,
+    String assessmentId,
+    List<Map<String, dynamic>> questions,
+  ) async =>
+      _items(
+        await _request(
+          '/assessments/${Uri.encodeComponent(assessmentId)}/questions',
+          token: token,
+          method: 'PUT',
+          body: {'questions': questions},
+        ),
+        'questions',
+      );
+
+  Future<Map<String, dynamic>> saveQuestionMarks(
+    String token,
+    String assessmentId,
+    List<Map<String, dynamic>> entries, {
+    String? reason,
+  }) async =>
+      _request(
+        '/assessments/${Uri.encodeComponent(assessmentId)}/question-marks',
+        token: token,
+        method: 'PUT',
+        body: {
+          'entries': entries,
+          if (reason != null && reason.isNotEmpty) 'reason': reason,
+        },
+      );
+
   // Reports
   Future<Map<String, dynamic>> sectionAttendanceSummary(
     String token,
@@ -685,6 +725,15 @@ class PamsApi {
   ) async =>
       (await _request(
         '/reports/student-marks?studentId=${Uri.encodeQueryComponent(studentId)}',
+        token: token,
+      ))['report'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> coAttainmentReport(
+    String token,
+    String teachingAssignmentId,
+  ) async =>
+      (await _request(
+        '/reports/co-attainment?teachingAssignmentId=${Uri.encodeQueryComponent(teachingAssignmentId)}',
         token: token,
       ))['report'] as Map<String, dynamic>;
 

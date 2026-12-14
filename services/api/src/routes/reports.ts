@@ -4,6 +4,7 @@ import { prisma } from '../db/prisma.js';
 import { authenticate } from '../middleware/authentication.js';
 import { RequestValidationError } from '../middleware/validation.js';
 import {
+  getCoAttainmentReport,
   getFacultyWorkloadReport,
   getSectionAttendanceSummary,
   getSemesterSummaryReport,
@@ -209,6 +210,30 @@ router.get('/reports/semester-summary', async (request, response, next) => {
     branchIds: request.auth!.branchIds,
     semesterId: parsed.data.semesterId,
   });
+  response.status(200).json({ report });
+});
+
+router.get('/reports/co-attainment', async (request, response, next) => {
+  const parsed = assignmentQuerySchema.safeParse({
+    teachingAssignmentId: request.query.teachingAssignmentId,
+  });
+  if (!parsed.success) {
+    next(new RequestValidationError(parsed.error.issues));
+    return;
+  }
+  const report = await getCoAttainmentReport({
+    collegeId: request.auth!.collegeId,
+    role: request.auth!.role,
+    branchIds: request.auth!.branchIds,
+    teacherId: request.auth!.teacherId,
+    teachingAssignmentId: parsed.data.teachingAssignmentId,
+  });
+  if (!report) {
+    response.status(404).json({
+      error: { code: 'TEACHING_ASSIGNMENT_NOT_FOUND', message: 'The teaching assignment was not found in your accessible scope.' },
+    });
+    return;
+  }
   response.status(200).json({ report });
 });
 

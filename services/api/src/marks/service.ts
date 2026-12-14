@@ -202,3 +202,197 @@ export async function finalizeAssessment(input: {
     return { kind: 'OK' as const, assessment: updated };
   });
 }
+
+export async function getAssessmentQuestions(input: {
+  collegeId: string; role: Role; branchIds: string[]; teacherId: string | null; assessmentId: string;
+}) {
+  const assessment = await prisma.assessment.findFirst({
+    where: { id: input.assessmentId, teachingAssignment: assignmentScope(input) },
+    select: {
+      id: true,
+      title: true,
+      maxMarks: true,
+      status: true,
+      questions: {
+        orderBy: { questionNumber: 'asc' },
+        select: {
+          id: true,
+          questionNumber: true,
+          label: true,
+          maxMarks: true,
+          courseOutcomeId: true,
+          courseOutcome: { select: { id: true, code: true, description: true } },
+          entries: { select: { studentId: true, marks: true } },
+        },
+      },
+    },
+  });
+  if (!assessment) return null;
+  return {
+    ...assessment,
+    maxMarks: Number(assessment.maxMarks),
+    questions: assessment.questions.map((q) => ({
+      ...q,
+      maxMarks: Number(q.maxMarks),
+      entries: q.entries.map((e) => ({ studentId: e.studentId, marks: Number(e.marks) })),
+    })),
+  };
+}
+
+export async function saveAssessmentQuestions(input: {
+  collegeId: string;
+  role: Role;
+  branchIds: string[];
+  teacherId: string | null;
+  assessmentId: string;
+  questions: Array<{ questionNumber: number; label: string; maxMarks: number; courseOutcomeId?: string | null }>;
+}) {
+  const assessment = await prisma.assessment.findFirst({
+    where: { id: input.assessmentId, teachingAssignment: assignmentScope(input) },
+    select: { id: true, status: true, maxMarks: true },
+  });
+  if (!assessment) return { kind: 'NOT_FOUND' as const };
+  if (assessment.status !== 'DRAFT') return { kind: 'LOCKED' as const };
+
+  const numbers = new Set<number>();
+  let sumMax = 0;
+  for (const q of input.questions) {
+    if (numbers.has(q.questionNumber)) return { kind: 'DUPLICATE_QUESTION_NUMBER' as const };
+    numbers.add(q.questionNumber);
+    sumMax += q.maxMarks;
+  }
+  if (sumMax > Number(assessment.maxMarks)) {
+    return { kind: 'MAX_EXCEEDED' as const, maxMarks: Number(assessment.maxMarks) };
+  }
+
+  const coIds = input.questions.map((q) => q.courseOutcomeId).filter((id): id is string => Boolean(id));
+  if (coIds.length > 0) {
+    const validCount = await prisma.courseOutcome.count({
+      where: { id: { in: coIds }, subject: { curriculum: { collegeId: input.collegeId } } },
+    });
+    if (validCount !== new Set(coIds).size) return { kind: 'INVALID_CO' as const };
+  }
+
+  const saved = await prisma.$transaction(async (tx) => {
+    await tx.assessmentQuestion.deleteMany({ where: { assessmentId: assessment.id } });
+    for (const q of input.questions) {
+      await tx.assessmentQuestion.create({
+        data: {
+          assessmentId: assessment.id,
+          questionNumber: q.questionNumber,
+          label: q.label.trim(),
+          maxMarks: q.maxMarks,
+          courseOutcomeId: q.courseOutcomeId ?? null,
+        },
+      });
+    }
+    return tx.assessmentQuestion.findMany({
+      where: { assessmentId: assessment.id },
+      orderBy: { questionNumber: 'asc' },
+      select: {
+        id: true,
+        questionNumber: true,
+        label: true,
+        maxMarks: true,
+        courseOutcomeId: true,
+        courseOutcome: { select: { id: true, code: true, description: true } },
+      },
+    });
+  });
+
+  return {
+    kind: 'OK' as const,
+    questions: saved.map((q) => ({ ...q, maxMarks: Number(q.maxMarks) })),
+  };
+}
+
+export async function saveQuestionMarks(input: {
+  collegeId: string;
+  role: Role;
+  branchIds: string[];
+  teacherId: string | null;
+  userId: string;
+  assessmentId: string;
+  entries: Array<{ assessmentQuestionId: string; studentId: string; marks: number }>;
+  reason?: string;
+}) {
+  const assessment = await prisma.assessment.findFirst({
+    where: { id: input.assessmentId, teachingAssignment: assignmentScope(input) },
+    select: {
+      id: true,
+      status: true,
+      teachingAssignment: { select: { sectionId: true } },
+      questions: { select: { id: true, maxMarks: true } },
+    },
+  });
+  if (!assessment) return { kind: 'NOT_FOUND' as const };
+  if (assessment.status !== 'DRAFT') return { kind: 'LOCKED' as const };
+
+  const questionMap = new Map(assessment.questions.map((q) => [q.id, Number(q.maxMarks)]));
+  const enrolled = await prisma.enrollment.findMany({
+    where: { sectionId: assessment.teachingAssignment.sectionId },
+    select: { studentId: true },
+  });
+  const enrolledIds = new Set(enrolled.map((e) => e.studentId));
+  const touchedStudents = new Set<string>();
+
+  for (const item of input.entries) {
+    const qMax = questionMap.get(item.assessmentQuestionId);
+    if (qMax === undefined) return { kind: 'INVALID_QUESTION' as const };
+    if (!enrolledIds.has(item.studentId)) return { kind: 'INVALID_STUDENT' as const };
+    if (item.marks < 0 || item.marks > qMax) return { kind: 'OUT_OF_RANGE' as const, maxMarks: qMax };
+    touchedStudents.add(item.studentId);
+  }
+
+  await prisma.$transaction(async (tx) => {
+    for (const item of input.entries) {
+      await tx.questionMarkEntry.upsert({
+        where: {
+          assessmentQuestionId_studentId: {
+            assessmentQuestionId: item.assessmentQuestionId,
+            studentId: item.studentId,
+          },
+        },
+        update: { marks: item.marks },
+        create: {
+          assessmentQuestionId: item.assessmentQuestionId,
+          studentId: item.studentId,
+          marks: item.marks,
+        },
+      });
+    }
+
+    for (const studentId of touchedStudents) {
+      const qMarks = await tx.questionMarkEntry.findMany({
+        where: {
+          studentId,
+          question: { assessmentId: assessment.id },
+        },
+        select: { marks: true },
+      });
+      const total = qMarks.reduce((acc, row) => acc + Number(row.marks), 0);
+      const existing = await tx.markEntry.findUnique({
+        where: { assessmentId_studentId: { assessmentId: assessment.id, studentId } },
+        select: { id: true, marks: true },
+      });
+      if (!existing) {
+        await tx.markEntry.create({
+          data: { assessmentId: assessment.id, studentId, marks: total },
+        });
+      } else if (Number(existing.marks) !== total) {
+        await tx.markEntry.update({ where: { id: existing.id }, data: { marks: total } });
+        await tx.markCorrection.create({
+          data: {
+            markEntryId: existing.id,
+            actorId: input.userId,
+            previousMarks: existing.marks,
+            newMarks: total,
+            reason: input.reason?.trim() || 'Updated via question-wise marks entry',
+          },
+        });
+      }
+    }
+  });
+
+  return { kind: 'OK' as const, updatedStudents: touchedStudents.size };
+}

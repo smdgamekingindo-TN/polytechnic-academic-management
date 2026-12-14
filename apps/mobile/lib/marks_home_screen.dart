@@ -760,6 +760,12 @@ class _MarksHomeScreenState extends State<MarksHomeScreen>
                                   setState(() => _missingOnly = v),
                             ),
                             OutlinedButton.icon(
+                              onPressed: () =>
+                                  _openQuestionWiseSheet(assessment),
+                              icon: const Icon(Icons.quiz_outlined),
+                              label: const Text('Question-wise'),
+                            ),
+                            OutlinedButton.icon(
                               onPressed: () => _showAuditHistory(assessment),
                               icon: const Icon(Icons.history),
                               label: const Text('Audit History'),
@@ -833,6 +839,303 @@ class _MarksHomeScreenState extends State<MarksHomeScreen>
         ),
       ),
     );
+  }
+
+  Future<void> _openQuestionWiseSheet(Map<String, dynamic> assessment) async {
+    final assessmentId = assessment['id'] as String;
+    final isDraft = assessment['status'] == 'DRAFT';
+    Map<String, dynamic>? detail;
+    List<Map<String, dynamic>> cos = [];
+    try {
+      await _authenticated((token) async {
+        detail = await widget.api.getAssessmentQuestions(token, assessmentId);
+        final currics = await widget.api.listCurriculums(token);
+        if (currics.isNotEmpty) {
+          final subjects = await widget.api.listCurriculumSubjects(
+            token,
+            currics.first['id'] as String,
+          );
+          final subjId = _assignments.firstWhere(
+            (a) => a['id'] == _assignmentId,
+            orElse: () => const {},
+          )['subject']?['id'] as String?;
+          final matchSubj = subjects.firstWhere(
+            (s) => s['id'] == subjId || s['subjectId'] == subjId,
+            orElse: () => subjects.isNotEmpty ? subjects.first : const {},
+          );
+          if (matchSubj['id'] != null) {
+            cos = await widget.api.listCourseOutcomes(
+              token,
+              matchSubj['id'] as String,
+            );
+          }
+        }
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+      return;
+    }
+    if (!mounted || detail == null) return;
+
+    final questions = (detail!['questions'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>()
+        .toList();
+    final markControllers = <String, TextEditingController>{};
+    for (final q in questions) {
+      final qId = q['id'] as String;
+      final existing = (q['entries'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>();
+      final byStu = {
+        for (final e in existing) e['studentId'] as String: e['marks']
+      };
+      for (final stu in _students) {
+        final sId = stu['id'] as String;
+        markControllers['$qId::$sId'] = TextEditingController(
+          text: byStu.containsKey(sId) ? '${byStu[sId]}' : '',
+        );
+      }
+    }
+
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.85,
+          maxChildSize: 0.95,
+          builder: (ctx, scrollCtrl) => ListView(
+            controller: scrollCtrl,
+            padding: const EdgeInsets.all(16),
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Question-wise Marks • ${assessment['title']}',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  if (isDraft)
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        final numCtrl = TextEditingController(
+                          text: '${questions.length + 1}',
+                        );
+                        final labelCtrl = TextEditingController(
+                          text: 'Q${questions.length + 1}',
+                        );
+                        final maxCtrl = TextEditingController(text: '5');
+                        String? coId;
+                        final ok = await showDialog<bool>(
+                          context: ctx,
+                          builder: (dCtx) => StatefulBuilder(
+                            builder: (dCtx, setD) => AlertDialog(
+                              title: const Text('Add Question'),
+                              content: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  TextField(
+                                    controller: numCtrl,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Question #',
+                                    ),
+                                  ),
+                                  TextField(
+                                    controller: labelCtrl,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Label (e.g. Q1a)',
+                                    ),
+                                  ),
+                                  TextField(
+                                    controller: maxCtrl,
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'Max Marks',
+                                    ),
+                                  ),
+                                  if (cos.isNotEmpty)
+                                    DropdownButtonFormField<String?>(
+                                      initialValue: coId,
+                                      isExpanded: true,
+                                      decoration: const InputDecoration(
+                                        labelText: 'Course Outcome (optional)',
+                                      ),
+                                      items: [
+                                        const DropdownMenuItem<String?>(
+                                          value: null,
+                                          child: Text('None'),
+                                        ),
+                                        for (final c in cos)
+                                          DropdownMenuItem<String?>(
+                                            value: c['id'] as String,
+                                            child: Text(
+                                              '${c['code']} — ${c['description']}',
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                      ],
+                                      onChanged: (v) => setD(() => coId = v),
+                                    ),
+                                ],
+                              ),
+                              actions: [
+                                TextButton(
+                                  onPressed: () => Navigator.pop(dCtx, false),
+                                  child: const Text('Cancel'),
+                                ),
+                                FilledButton(
+                                  onPressed: () => Navigator.pop(dCtx, true),
+                                  child: const Text('Save Blueprint'),
+                                ),
+                              ],
+                            ),
+                          ),
+                        );
+                        if (ok != true) return;
+                        final nextQs = [
+                          for (final q in questions)
+                            {
+                              'questionNumber': q['questionNumber'],
+                              'label': q['label'],
+                              'maxMarks': q['maxMarks'],
+                              'courseOutcomeId': q['courseOutcomeId'],
+                            },
+                          {
+                            'questionNumber': int.tryParse(numCtrl.text) ??
+                                (questions.length + 1),
+                            'label': labelCtrl.text.trim(),
+                            'maxMarks': double.tryParse(maxCtrl.text) ?? 5,
+                            'courseOutcomeId': coId,
+                          },
+                        ];
+                        final saved = await _authenticated(
+                          (t) => widget.api.saveAssessmentQuestions(
+                            t,
+                            assessmentId,
+                            nextQs,
+                          ),
+                        );
+                        questions
+                          ..clear()
+                          ..addAll(saved);
+                        for (final q in questions) {
+                          final qId = q['id'] as String;
+                          for (final stu in _students) {
+                            markControllers.putIfAbsent(
+                              '$qId::${stu['id']}',
+                              () => TextEditingController(),
+                            );
+                          }
+                        }
+                        setSheetState(() {});
+                      },
+                      icon: const Icon(Icons.add),
+                      label: const Text('Add Question'),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (questions.isEmpty)
+                const Card(
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'No questions configured yet. Add questions to enter question-wise marks and map Course Outcomes.',
+                    ),
+                  ),
+                )
+              else ...[
+                for (final stu in _students)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            '${stu['pin']} — ${stu['fullName']}',
+                            style: const TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 8,
+                            runSpacing: 8,
+                            children: [
+                              for (final q in questions)
+                                SizedBox(
+                                  width: 130,
+                                  child: TextField(
+                                    controller: markControllers[
+                                        '${q['id']}::${stu['id']}'],
+                                    enabled: isDraft,
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          '${q['label']} (/${q['maxMarks']})',
+                                      helperText: q['courseOutcome']?['code']
+                                          as String?,
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                if (isDraft) ...[
+                  const SizedBox(height: 12),
+                  FilledButton.icon(
+                    onPressed: () async {
+                      final entries = <Map<String, dynamic>>[];
+                      for (final q in questions) {
+                        for (final stu in _students) {
+                          final raw =
+                              markControllers['${q['id']}::${stu['id']}']
+                                      ?.text
+                                      .trim() ??
+                                  '';
+                          final val = double.tryParse(raw);
+                          if (val != null) {
+                            entries.add({
+                              'assessmentQuestionId': q['id'],
+                              'studentId': stu['id'],
+                              'marks': val,
+                            });
+                          }
+                        }
+                      }
+                      if (entries.isEmpty) return;
+                      await _authenticated(
+                        (t) => widget.api.saveQuestionMarks(
+                          t,
+                          assessmentId,
+                          entries,
+                        ),
+                      );
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                      await _loadAssessmentDetail();
+                    },
+                    icon: const Icon(Icons.save_outlined),
+                    label: const Text('Save Question-wise Marks & Totals'),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+    for (final c in markControllers.values) {
+      c.dispose();
+    }
   }
 
   Future<void> _finalizeAssessment(String assessmentId) async {

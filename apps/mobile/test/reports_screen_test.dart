@@ -183,6 +183,20 @@ void main() {
             }
           ],
         },
+        'coAttainmentReport': {
+          'hasQuestionMarks': true,
+          'outcomes': [
+            {
+              'code': 'CO1',
+              'description': 'Understand programming fundamentals',
+              'questionCount': 2,
+              'entryCount': 2,
+              'obtainedTotal': 18,
+              'maxMarksTotal': 20,
+              'attainmentPercentage': 90,
+            }
+          ],
+        },
         'semesterReport': {
           'sections': [
             {
@@ -235,6 +249,11 @@ void main() {
     await tester.tap(find.text('Student Detail'));
     await tester.pumpAndSettle();
     expect(find.text('CM101 — Unit Test 1'), findsOneWidget);
+
+    await tester.tap(find.text('CO Attainment'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('CO1 — Understand programming fundamentals'),
+        findsOneWidget);
 
     await tester.tap(find.text('Workload'));
     await tester.pumpAndSettle();

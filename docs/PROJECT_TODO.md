@@ -146,7 +146,7 @@
 
 - [x] Configure examination types and maximum marks from approved rules.
 - [x] Create exams and load students by class.
-- [ ] Build question-wise marks entry.
+- [x] Build question-wise marks entry.
 - [x] Build total-marks entry where allowed.
 - [x] Validate ranges, missing entries and maximum marks.
 - [x] Implement only college-approved calculation formulas.
@@ -181,7 +181,7 @@
 - [x] Weekly timetable reports.
 - [x] Daily, monthly, subject-wise and overall attendance reports.
 - [x] Student-wise marks and examination result reports.
-- [ ] CO performance reports only when question-wise marks and mappings exist.
+- [x] CO performance reports only when question-wise marks and mappings exist.
 - [x] Semester-level summaries.
 - [x] PDF export, Excel export and print layouts.
 - [x] Verify report totals against source records.

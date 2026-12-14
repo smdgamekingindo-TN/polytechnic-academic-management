@@ -158,6 +158,7 @@ model Student {
   college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   attendanceRecords AttendanceRecord[]
   markEntries MarkEntry[]
+  questionMarks QuestionMarkEntry[]
 
   @@unique([collegeId, pin])
   @@index([collegeId, fullName])
@@ -514,6 +515,7 @@ model Assessment {
   createdBy            User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
   entries              MarkEntry[]
   submissions          MarkSubmission[]
+  questions            AssessmentQuestion[]
 
   @@index([teachingAssignmentId, createdAt])
   @@map("assessments")
@@ -771,6 +773,7 @@ model CourseOutcome {
   updatedAt           DateTime          @updatedAt @map("updated_at")
   subject             CurriculumSubject @relation(fields: [curriculumSubjectId], references: [id], onDelete: Cascade)
   questions           QuestionBankItem[]
+  assessmentQuestions AssessmentQuestion[]
 
   @@unique([curriculumSubjectId, code])
   @@index([curriculumSubjectId])
@@ -904,4 +907,38 @@ model ExamRoomAllocation {
   @@unique([examSessionId, roomId])
   @@index([examSessionId])
   @@map("exam_room_allocations")
+}
+
+model AssessmentQuestion {
+  id              String              @id @default(uuid()) @db.Uuid
+  assessmentId    String              @db.Uuid @map("assessment_id")
+  questionNumber  Int                 @map("question_number")
+  label           String              @db.VarChar(120)
+  maxMarks        Decimal             @db.Decimal(8, 2) @map("max_marks")
+  courseOutcomeId String?             @db.Uuid @map("course_outcome_id")
+  createdAt       DateTime            @default(now()) @map("created_at")
+  updatedAt       DateTime            @updatedAt @map("updated_at")
+  assessment      Assessment          @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  courseOutcome   CourseOutcome?      @relation(fields: [courseOutcomeId], references: [id], onDelete: SetNull)
+  entries         QuestionMarkEntry[]
+
+  @@unique([assessmentId, questionNumber])
+  @@index([assessmentId, questionNumber])
+  @@index([courseOutcomeId])
+  @@map("assessment_questions")
+}
+
+model QuestionMarkEntry {
+  id                   String             @id @default(uuid()) @db.Uuid
+  assessmentQuestionId String             @db.Uuid @map("assessment_question_id")
+  studentId            String             @db.Uuid @map("student_id")
+  marks                Decimal            @db.Decimal(8, 2)
+  createdAt            DateTime           @default(now()) @map("created_at")
+  updatedAt            DateTime           @updatedAt @map("updated_at")
+  question             AssessmentQuestion @relation(fields: [assessmentQuestionId], references: [id], onDelete: Cascade)
+  student              Student            @relation(fields: [studentId], references: [id], onDelete: Restrict)
+
+  @@unique([assessmentQuestionId, studentId])
+  @@index([studentId, assessmentQuestionId])
+  @@map("question_mark_entries")
 }

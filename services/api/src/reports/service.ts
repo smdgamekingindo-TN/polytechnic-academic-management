@@ -570,3 +570,90 @@ export async function getSemesterSummaryReport(input: {
     })),
   };
 }
+
+export async function getCoAttainmentReport(input: {
+  collegeId: string;
+  role: Role;
+  branchIds: string[];
+  teacherId?: string | null;
+  teachingAssignmentId: string;
+}) {
+  const assignment = await prisma.teachingAssignment.findFirst({
+    where: { id: input.teachingAssignmentId, ...scopeWhere(input) },
+    select: {
+      id: true,
+      subject: { select: { id: true, code: true, name: true } },
+      section: {
+        select: {
+          id: true,
+          name: true,
+          yearOfStudy: true,
+          branch: { select: { id: true, code: true, name: true } },
+        },
+      },
+    },
+  });
+  if (!assignment) return null;
+
+  const questions = await prisma.assessmentQuestion.findMany({
+    where: {
+      courseOutcomeId: { not: null },
+      assessment: { teachingAssignmentId: assignment.id },
+    },
+    select: {
+      id: true,
+      maxMarks: true,
+      courseOutcome: { select: { id: true, code: true, description: true } },
+      entries: { select: { marks: true } },
+    },
+  });
+
+  const byOutcome = new Map<
+    string,
+    {
+      courseOutcomeId: string;
+      code: string;
+      description: string;
+      questionCount: number;
+      entryCount: number;
+      obtainedTotal: number;
+      maxMarksTotal: number;
+    }
+  >();
+
+  for (const q of questions) {
+    if (!q.courseOutcome || q.entries.length === 0) continue;
+    const co = q.courseOutcome;
+    const current = byOutcome.get(co.id) ?? {
+      courseOutcomeId: co.id,
+      code: co.code,
+      description: co.description,
+      questionCount: 0,
+      entryCount: 0,
+      obtainedTotal: 0,
+      maxMarksTotal: 0,
+    };
+    const qMax = Number(q.maxMarks);
+    current.questionCount += 1;
+    current.entryCount += q.entries.length;
+    current.maxMarksTotal += qMax * q.entries.length;
+    current.obtainedTotal += q.entries.reduce((acc, e) => acc + Number(e.marks), 0);
+    byOutcome.set(co.id, current);
+  }
+
+  const outcomes = [...byOutcome.values()]
+    .sort((a, b) => a.code.localeCompare(b.code))
+    .map((item) => ({
+      ...item,
+      attainmentPercentage:
+        item.maxMarksTotal === 0
+          ? 0
+          : Math.round((item.obtainedTotal / item.maxMarksTotal) * 10000) / 100,
+    }));
+
+  return {
+    assignment,
+    hasQuestionMarks: outcomes.length > 0,
+    outcomes,
+  };
+}

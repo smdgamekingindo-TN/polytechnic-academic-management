@@ -4,7 +4,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { auth, service } = vi.hoisted(() => ({
   auth: { role: 'TEACHER' as 'ADMIN' | 'HOD' | 'TEACHER', collegeId: '00000000-0000-4000-8000-000000000001', branchIds: ['00000000-0000-4000-8000-000000000002'], teacherId: '00000000-0000-4000-8000-000000000003' as string | null },
-  service: { listAssessments: vi.fn(), getAssessment: vi.fn(), createAssessment: vi.fn(), saveMarks: vi.fn(), finalizeAssessment: vi.fn() },
+  service: {
+    listAssessments: vi.fn(), getAssessment: vi.fn(), createAssessment: vi.fn(), saveMarks: vi.fn(), finalizeAssessment: vi.fn(),
+    getAssessmentQuestions: vi.fn(), saveAssessmentQuestions: vi.fn(), saveQuestionMarks: vi.fn(),
+  },
 }));
 vi.mock('../middleware/authentication.js', () => ({
   authenticate: (req: express.Request, _res: express.Response, next: express.NextFunction) => {
@@ -171,5 +174,24 @@ describe('marks assessment routes', () => {
     expect(response.status).toBe(200);
     expect(response.headers['content-type']).toContain('text/csv');
     expect(response.text).toContain("26CS001,'=BAD(),18,20,FINALIZED");
+  });
+
+  it('configures question-wise blueprint and saves question marks', async () => {
+    service.saveAssessmentQuestions.mockResolvedValue({
+      kind: 'OK',
+      questions: [{ id: '00000000-0000-4000-8000-000000000050', questionNumber: 1, label: 'Q1a', maxMarks: 5 }],
+    });
+    const qRes = await request(app()).put(`/api/v1/assessments/${assessmentId}/questions`).send({
+      questions: [{ questionNumber: 1, label: 'Q1a', maxMarks: 5 }],
+    });
+    expect(qRes.status).toBe(200);
+    expect(qRes.body.questions).toHaveLength(1);
+
+    service.saveQuestionMarks.mockResolvedValue({ kind: 'OK', updatedStudents: 1 });
+    const mRes = await request(app()).put(`/api/v1/assessments/${assessmentId}/question-marks`).send({
+      entries: [{ assessmentQuestionId: '00000000-0000-4000-8000-000000000050', studentId, marks: 4 }],
+    });
+    expect(mRes.status).toBe(200);
+    expect(mRes.body.updatedStudents).toBe(1);
   });
 });

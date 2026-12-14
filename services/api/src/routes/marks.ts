@@ -97,4 +97,87 @@ router.post('/assessments/:assessmentId/finalize', requireRoles('ADMIN', 'HOD'),
   if (result.kind === 'INCOMPLETE') { response.status(409).json({ error: { code: 'MARKS_INCOMPLETE', message: 'Enter marks for every enrolled student before finalizing.' } }); return; }
   response.status(200).json({ assessment: result.assessment });
 });
+
+const questionsSchema = z.object({
+  questions: z.array(z.object({
+    questionNumber: z.number().int().min(1).max(200),
+    label: z.string().trim().min(1).max(120),
+    maxMarks: z.number().positive().max(1000),
+    courseOutcomeId: z.string().uuid().nullable().optional(),
+  })).min(1).max(100),
+});
+
+const questionMarksSchema = z.object({
+  reason: z.string().trim().min(3).max(500).optional(),
+  entries: z.array(z.object({
+    assessmentQuestionId: z.string().uuid(),
+    studentId: z.string().uuid(),
+    marks: z.number().min(0).max(1000),
+  })).min(1).max(500),
+});
+
+router.get('/assessments/:assessmentId/questions', async (request, response) => {
+  const assessmentId = request.params.assessmentId!;
+  const result = await service.getAssessmentQuestions({ ...scope(request), assessmentId });
+  if (!result) {
+    response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } });
+    return;
+  }
+  response.status(200).json({ assessment: result });
+});
+
+router.put('/assessments/:assessmentId/questions', validateBody(questionsSchema), async (request, response) => {
+  const assessmentId = request.params.assessmentId!;
+  const result = await service.saveAssessmentQuestions({
+    ...scope(request),
+    assessmentId,
+    questions: request.body.questions,
+  });
+  if (result.kind === 'NOT_FOUND') {
+    response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } });
+    return;
+  }
+  if (result.kind === 'LOCKED') {
+    response.status(409).json({ error: { code: 'ASSESSMENT_FINALIZED', message: 'Finalized assessments cannot be modified.' } });
+    return;
+  }
+  if (result.kind === 'DUPLICATE_QUESTION_NUMBER') {
+    response.status(400).json({ error: { code: 'DUPLICATE_QUESTION_NUMBER', message: 'Question numbers must be unique.' } });
+    return;
+  }
+  if (result.kind === 'MAX_EXCEEDED') {
+    response.status(400).json({ error: { code: 'MAX_EXCEEDED', message: `Question marks total cannot exceed assessment max marks (${result.maxMarks}).` } });
+    return;
+  }
+  if (result.kind === 'INVALID_CO') {
+    response.status(400).json({ error: { code: 'INVALID_CO', message: 'One or more Course Outcomes are invalid.' } });
+    return;
+  }
+  response.status(200).json({ questions: result.questions });
+});
+
+router.put('/assessments/:assessmentId/question-marks', validateBody(questionMarksSchema), async (request, response) => {
+  const assessmentId = request.params.assessmentId!;
+  const result = await service.saveQuestionMarks({
+    ...scope(request),
+    userId: request.auth!.id,
+    assessmentId,
+    entries: request.body.entries,
+    reason: request.body.reason,
+  });
+  if (result.kind === 'NOT_FOUND') {
+    response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } });
+    return;
+  }
+  if (result.kind === 'LOCKED') {
+    response.status(409).json({ error: { code: 'ASSESSMENT_FINALIZED', message: 'Finalized assessments cannot be modified.' } });
+    return;
+  }
+  if (result.kind === 'INVALID_QUESTION' || result.kind === 'INVALID_STUDENT' || result.kind === 'OUT_OF_RANGE') {
+    response.status(400).json({ error: { code: result.kind, message: 'Invalid question, student, or marks range.' } });
+    return;
+  }
+  response.status(200).json({ saved: true, updatedStudents: result.updatedStudents });
+});
+
 export { router as marksRouter };

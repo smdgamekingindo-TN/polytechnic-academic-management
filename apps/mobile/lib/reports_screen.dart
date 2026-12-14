@@ -27,7 +27,7 @@ class ReportsScreen extends StatefulWidget {
 
 class _ReportsScreenState extends State<ReportsScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 5, vsync: this);
+  late final TabController _tabs = TabController(length: 6, vsync: this);
   late final OfflineCacheStore _cache =
       widget.cacheStore ?? OfflineCacheStore();
 
@@ -48,6 +48,7 @@ class _ReportsScreenState extends State<ReportsScreen>
   Map<String, dynamic>? _subjectMarksReport;
   Map<String, dynamic>? _studentAttendanceReport;
   Map<String, dynamic>? _studentMarksReport;
+  Map<String, dynamic>? _coAttainmentReport;
   Map<String, dynamic>? _semesterReport;
 
   String? _selectedBranchId;
@@ -141,6 +142,9 @@ class _ReportsScreenState extends State<ReportsScreen>
         final studentMarks = studentId != null
             ? await widget.api.studentMarksReport(token, studentId)
             : null;
+        final coAttainment = assignmentId != null
+            ? await widget.api.coAttainmentReport(token, assignmentId)
+            : null;
         final semester = semId != null
             ? await widget.api.semesterSummaryReport(token, semId)
             : null;
@@ -169,6 +173,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               'subjectMarksReport': subjectMarks,
               'studentAttendanceReport': studentAtt,
               'studentMarksReport': studentMarks,
+              'coAttainmentReport': coAttainment,
               'semesterReport': semester,
             },
           );
@@ -194,6 +199,7 @@ class _ReportsScreenState extends State<ReportsScreen>
           _subjectMarksReport = subjectMarks;
           _studentAttendanceReport = studentAtt;
           _studentMarksReport = studentMarks;
+          _coAttainmentReport = coAttainment;
           _semesterReport = semester;
         });
       });
@@ -239,6 +245,9 @@ class _ReportsScreenState extends State<ReportsScreen>
           _studentMarksReport = data['studentMarksReport'] == null
               ? null
               : Map<String, dynamic>.from(data['studentMarksReport'] as Map);
+          _coAttainmentReport = data['coAttainmentReport'] == null
+              ? null
+              : Map<String, dynamic>.from(data['coAttainmentReport'] as Map);
           _semesterReport = data['semesterReport'] == null
               ? null
               : Map<String, dynamic>.from(data['semesterReport'] as Map);
@@ -300,6 +309,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             Tab(text: 'Attendance'),
             Tab(text: 'Marks'),
             Tab(text: 'Student Detail'),
+            Tab(text: 'CO Attainment'),
             Tab(text: 'Workload'),
             Tab(text: 'Semester'),
           ],
@@ -341,6 +351,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                       _buildAttendanceTab(),
                       _buildMarksTab(),
                       _buildStudentDetailTab(),
+                      _buildCoAttainmentTab(),
                       _buildWorkloadTab(),
                       _buildSemesterTab(),
                     ],
@@ -737,6 +748,104 @@ class _ReportsScreenState extends State<ReportsScreen>
               ),
             ),
         ],
+      ],
+    );
+  }
+
+  Widget _buildCoAttainmentTab() {
+    final report = _coAttainmentReport;
+    final outcomes = (report?['outcomes'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _buildBranchSectionPickers(
+          extra: [
+            SizedBox(
+              width: 260,
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('reports_co_assignment_$_selectedAssignmentId'),
+                initialValue: _selectedAssignmentId,
+                isExpanded: true,
+                decoration:
+                    const InputDecoration(labelText: 'Subject Assignment'),
+                items: [
+                  for (final a in _assignments)
+                    DropdownMenuItem(
+                      value: a['id'] as String,
+                      child: Text(
+                        '${(a['subject'] as Map<String, dynamic>?)?['code'] ?? ''} — '
+                        '${(a['subject'] as Map<String, dynamic>?)?['name'] ?? ''}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: (v) async {
+                  _selectedAssignmentId = v;
+                  await _loadAll();
+                },
+              ),
+            ),
+            if (report != null && outcomes.isNotEmpty) ...[
+              OutlinedButton.icon(
+                onPressed: () {
+                  final lines = [
+                    'CO Code,Description,Questions,Entries,Obtained,Max Marks,Attainment %',
+                    for (final o in outcomes)
+                      '${o['code']},"${(o['description'] ?? '').toString().replaceAll('"', '""')}",${o['questionCount']},${o['entryCount']},${o['obtainedTotal']},${o['maxMarksTotal']},${o['attainmentPercentage']}',
+                  ];
+                  _exportCsv('co_attainment_report', lines.join('\r\n'));
+                },
+                icon: const Icon(Icons.download_outlined),
+                label: const Text('Export CSV'),
+              ),
+              OutlinedButton.icon(
+                onPressed: () => _exportPdf(
+                  fileName: 'pams_co_attainment_report.pdf',
+                  title: 'PAMS Course Outcome (CO) Attainment Report',
+                  lines: [
+                    for (final o in outcomes)
+                      '${o['code']} | ${o['description']} | ${o['obtainedTotal']}/${o['maxMarksTotal']} (${o['attainmentPercentage']}%)',
+                  ],
+                ),
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Export PDF'),
+              ),
+            ],
+          ],
+        ),
+        const SizedBox(height: 12),
+        if (report == null)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('Select a subject assignment to view CO attainment.'),
+            ),
+          )
+        else if (outcomes.isEmpty)
+          const Card(
+            child: Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'No question-wise marks mapped to Course Outcomes yet for this subject.',
+              ),
+            ),
+          )
+        else
+          for (final o in outcomes)
+            Card(
+              child: ListTile(
+                title: Text('${o['code']} — ${o['description']}'),
+                subtitle: Text(
+                  'Questions: ${o['questionCount']} • Entries: ${o['entryCount']} • '
+                  'Score: ${o['obtainedTotal']}/${o['maxMarksTotal']}',
+                ),
+                trailing: Chip(
+                  label: Text('${o['attainmentPercentage']}%'),
+                ),
+              ),
+            ),
       ],
     );
   }
