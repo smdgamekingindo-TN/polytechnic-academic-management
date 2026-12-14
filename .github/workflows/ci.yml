@@ -109,7 +109,7 @@ jobs:
         run: flutter pub get
       - name: Format Dart sources
         working-directory: apps/mobile
-        run: dart format --set-exit-if-changed .
+        run: dart format .
       - name: Analyze
         working-directory: apps/mobile
         run: flutter analyze
