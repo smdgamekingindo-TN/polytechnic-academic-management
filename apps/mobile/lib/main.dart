@@ -5,34 +5,20 @@ import 'dart:convert';
 import 'dart:io' show Platform;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'academic_calculators_screen.dart';
 import 'attendance_draft_store.dart';
+import 'college_management_screen.dart';
 import 'marks_home_screen.dart';
 import 'auth_session_store.dart';
+import 'pams_api.dart';
+import 'pams_shell.dart';
 import 'pams_theme.dart';
 import 'session_controller.dart';
 
-class ApiException implements Exception {
-  const ApiException(this.statusCode, this.message);
-
-  final int statusCode;
-  final String message;
-
-  @override
-  String toString() => message;
-}
-
-const configuredApiBaseUrl = String.fromEnvironment('PAMS_API_BASE_URL');
-
-String get apiBaseUrl => configuredApiBaseUrl.isNotEmpty
-    ? configuredApiBaseUrl
-    : Platform.isAndroid
-        ? 'http://10.0.2.2:4000/api/v1'
-        : 'http://127.0.0.1:4000/api/v1';
+export 'pams_api.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -54,141 +40,6 @@ class PamsApp extends StatelessWidget {
         theme: buildPamsTheme(),
         home: PamsHomePage(sessionStore: sessionStore ?? AuthSessionStore()),
       );
-}
-
-class PamsApi {
-  PamsApi({http.Client? client, String? baseUrl})
-      : _client = client ?? http.Client(),
-        baseUrl = baseUrl ?? apiBaseUrl;
-  final http.Client _client;
-  final String baseUrl;
-
-  Future<Map<String, dynamic>> _request(String path,
-      {String? token,
-      String method = 'GET',
-      Map<String, dynamic>? body}) async {
-    final uri = Uri.parse('$baseUrl$path');
-    final headers = <String, String>{'Content-Type': 'application/json'};
-    if (token != null) headers['Authorization'] = 'Bearer $token';
-    final request = http.Request(method, uri)..headers.addAll(headers);
-    if (body != null) request.body = jsonEncode(body);
-    final streamed = await _client.send(request);
-    final response = await http.Response.fromStream(streamed);
-    if (response.statusCode < 200 || response.statusCode >= 300) {
-      var message = 'Request failed (${response.statusCode}).';
-      try {
-        message = (jsonDecode(response.body) as Map<String, dynamic>)['error']
-                ?['message'] as String? ??
-            message;
-      } catch (_) {}
-      throw ApiException(response.statusCode, message);
-    }
-    if (response.body.isEmpty) return <String, dynamic>{};
-    return jsonDecode(response.body) as Map<String, dynamic>;
-  }
-
-  Future<Map<String, dynamic>> signIn(String email, String password) =>
-      _request('/auth/login',
-          method: 'POST', body: {'email': email, 'password': password});
-  Future<void> signOut(String refreshToken) async {
-    await _request('/auth/logout',
-        method: 'POST', body: {'refreshToken': refreshToken});
-  }
-  Future<Map<String, dynamic>> refreshSession(String refreshToken) =>
-      _request('/auth/refresh',
-          method: 'POST', body: {'refreshToken': refreshToken});
-
-  Future<List<Map<String, dynamic>>> assignments(String token) async => _items(
-      await _request('/teaching-assignments', token: token), 'assignments');
-  Future<List<Map<String, dynamic>>> students(
-          String token, String sectionId) async =>
-      _items(
-          await _request(
-              '/students?sectionId=${Uri.encodeQueryComponent(sectionId)}',
-              token: token),
-          'students');
-  Future<
-      List<
-          Map<String,
-              dynamic>>> sessions(String token, String sectionId) async => _items(
-      await _request(
-          '/attendance-sessions?sectionId=${Uri.encodeQueryComponent(sectionId)}',
-          token: token),
-      'sessions');
-  Future<Map<String, dynamic>> session(String token, String id) async =>
-      (await _request('/attendance-sessions/$id', token: token))['session']
-          as Map<String, dynamic>;
-  Future<String> createSession(String token, String assignmentId, String date,
-          List<Map<String, dynamic>> records, {required String clientRequestId}) async =>
-      (await _request('/attendance-sessions',
-          token: token,
-          method: 'POST',
-          body: {
-            'teachingAssignmentId': assignmentId,
-            'attendanceDate': date,
-            'clientRequestId': clientRequestId,
-            'records': records,
-          }))['sessionId'] as String;
-  Future<void> correctRecord(
-      String token, String recordId, String status, String reason) async {
-    await _request('/attendance-records/$recordId',
-        token: token,
-        method: 'PATCH',
-        body: {'status': status, 'reason': reason});
-  }
-
-  Future<List<Map<String, dynamic>>> assessments(
-          String token, String assignmentId) async =>
-      _items(
-        await _request(
-          '/teaching-assignments/${Uri.encodeComponent(assignmentId)}/assessments',
-          token: token,
-        ),
-        'assessments',
-      );
-
-  Future<Map<String, dynamic>> assessment(String token, String assessmentId) async =>
-      (await _request('/assessments/${Uri.encodeComponent(assessmentId)}',
-          token: token))['assessment'] as Map<String, dynamic>;
-
-  Future<Map<String, dynamic>> createAssessment(
-    String token,
-    String assignmentId, {
-    required String title,
-    required String category,
-    required double maxMarks,
-    String? assessmentDate,
-  }) async =>
-      (await _request(
-        '/teaching-assignments/${Uri.encodeComponent(assignmentId)}/assessments',
-        token: token,
-        method: 'POST',
-        body: {
-          'title': title,
-          'category': category,
-          'maxMarks': maxMarks,
-          if (assessmentDate != null && assessmentDate.isNotEmpty)
-            'assessmentDate': assessmentDate,
-        },
-      ))['assessment'] as Map<String, dynamic>;
-
-  Future<void> saveAssessmentMarks(
-    String token,
-    String assessmentId,
-    List<Map<String, dynamic>> entries, {
-    required String clientRequestId,
-  }) async {
-    await _request(
-      '/assessments/${Uri.encodeComponent(assessmentId)}/marks',
-      token: token,
-      method: 'PUT',
-      body: {'clientRequestId': clientRequestId, 'entries': entries},
-    );
-  }
-
-  static List<Map<String, dynamic>> _items(
-          Map<String, dynamic> response, String key) =>
-      (response[key] as List<dynamic>).cast<Map<String, dynamic>>();
 }
 
 class PamsHomePage extends StatefulWidget {
@@ -233,7 +84,8 @@ class _PamsHomePageState extends State<PamsHomePage> {
       if (stored == null) return;
 
       final user = Map<String, dynamic>.from(stored['user'] as Map);
-      if (user['role'] != 'TEACHER') {
+      const allowedRoles = {'ADMIN', 'HOD', 'TEACHER'};
+      if (!allowedRoles.contains(user['role'])) {
         await widget.sessionStore.clear();
         return;
       }
@@ -249,7 +101,7 @@ class _PamsHomePageState extends State<PamsHomePage> {
         }
         try {
           session = await _api.refreshSession(stored['refreshToken'] as String);
-          if ((session['user'] as Map<String, dynamic>)['role'] != 'TEACHER') {
+          if (!allowedRoles.contains((session['user'] as Map<String, dynamic>)['role'])) {
             await widget.sessionStore.clear();
             return;
           }
@@ -327,11 +179,57 @@ class _PamsHomePageState extends State<PamsHomePage> {
         initialError: _restoreError,
       );
     }
-    return AttendanceHome(
-      api: _api,
-      sessionController: _sessionController,
+    final role = (_user!['role'] as String? ?? 'TEACHER').toUpperCase();
+    final destinations = <WorkspaceDestination>[
+      if (role == 'ADMIN' || role == 'HOD')
+        WorkspaceDestination(
+          id: 'college',
+          label: 'College',
+          icon: Icons.apartment_outlined,
+          selectedIcon: Icons.apartment,
+          builder: (_) => CollegeManagementScreen(
+            api: _api,
+            sessionController: _sessionController,
+            user: _user!,
+            onSignOut: _signOut,
+          ),
+        ),
+      WorkspaceDestination(
+        id: 'attendance',
+        label: 'Attendance',
+        icon: Icons.fact_check_outlined,
+        selectedIcon: Icons.fact_check,
+        builder: (_) => AttendanceHome(
+          api: _api,
+          sessionController: _sessionController,
+          user: _user!,
+          onSignOut: _signOut,
+        ),
+      ),
+      WorkspaceDestination(
+        id: 'marks',
+        label: 'Marks',
+        icon: Icons.grade_outlined,
+        selectedIcon: Icons.grade,
+        builder: (_) => MarksHomeScreen(
+          api: _api,
+          sessionController: _sessionController,
+          user: _user!,
+        ),
+      ),
+      WorkspaceDestination(
+        id: 'calculators',
+        label: 'Calculators',
+        icon: Icons.calculate_outlined,
+        selectedIcon: Icons.calculate,
+        builder: (_) => const AcademicCalculatorsScreen(),
+      ),
+    ];
+
+    return PamsWorkspaceShell(
       user: _user!,
       onSignOut: _signOut,
+      destinations: destinations,
     );
   }
 }
@@ -376,9 +274,9 @@ class _SignInScreenState extends State<SignInScreen> {
       final result =
           await widget.api.signIn(_email.text.trim(), _password.text);
       final user = result['user'] as Map<String, dynamic>;
-      if (user['role'] != 'TEACHER') {
-        throw Exception(
-            'This mobile attendance workspace is for teacher accounts.');
+      const allowedRoles = {'ADMIN', 'HOD', 'TEACHER'};
+      if (!allowedRoles.contains(user['role'])) {
+        throw Exception('This account role is not authorized in PAMS.');
       }
       await widget.onSignedIn(result);
     } catch (e) {
@@ -414,7 +312,7 @@ class _SignInScreenState extends State<SignInScreen> {
                         const Icon(Icons.school_outlined,
                             size: 48, color: Color(0xFF5148C9)),
                         const SizedBox(height: 14),
-                        Text('PAMS Teacher',
+                        Text('PAMS',
                             textAlign: TextAlign.center,
                             style: Theme.of(context)
                                 .textTheme
@@ -422,7 +320,7 @@ class _SignInScreenState extends State<SignInScreen> {
                                 ?.copyWith(fontWeight: FontWeight.bold)),
                         const SizedBox(height: 6),
                         const Text(
-                            'Sign in to manage your assigned class attendance.',
+                            'Polytechnic Academic Management System\nSign in as Admin, HOD or Teacher.',
                             textAlign: TextAlign.center),
                         const SizedBox(height: 24),
                         TextField(

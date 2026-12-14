@@ -6,6 +6,8 @@ const { prismaMock, authState } = vi.hoisted(() => ({
   prismaMock: {
     college: { findUnique: vi.fn(), update: vi.fn() },
     branch: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn(), deleteMany: vi.fn() },
+    academicYear: { findFirst: vi.fn() },
+    academicCalendarEvent: { findMany: vi.fn(), findFirst: vi.fn(), create: vi.fn(), update: vi.fn(), deleteMany: vi.fn() },
   },
   authState: {
     role: 'ADMIN' as 'ADMIN' | 'HOD' | 'TEACHER',
@@ -107,5 +109,45 @@ describe('college and branch management routes', () => {
     const response = await request(createTestApp()).patch('/api/v1/branches/branch-a').send({});
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('updates college attendance threshold for Admin', async () => {
+    prismaMock.college.update.mockResolvedValue({
+      id: authState.collegeId,
+      name: 'Polytechnic',
+      code: 'POLY',
+      attendanceThresholdPercent: 80,
+    });
+    const response = await request(createTestApp())
+      .patch('/api/v1/college')
+      .send({ attendanceThresholdPercent: 80 });
+    expect(response.status).toBe(200);
+    expect(prismaMock.college.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: { attendanceThresholdPercent: 80 },
+    }));
+  });
+
+  it('lists and creates academic calendar events for Admin/HOD', async () => {
+    authState.role = 'HOD';
+    prismaMock.academicCalendarEvent.findMany.mockResolvedValue([]);
+    const listResponse = await request(createTestApp()).get('/api/v1/academic-calendar');
+    expect(listResponse.status).toBe(200);
+
+    prismaMock.academicCalendarEvent.create.mockResolvedValue({
+      id: 'event-1',
+      collegeId: authState.collegeId,
+      title: 'Midterm Exams',
+      eventType: 'EXAM',
+      startsOn: new Date('2026-09-10T00:00:00.000Z'),
+      endsOn: new Date('2026-09-15T00:00:00.000Z'),
+    });
+    const createResponse = await request(createTestApp()).post('/api/v1/academic-calendar').send({
+      title: 'Midterm Exams',
+      eventType: 'EXAM',
+      startsOn: '2026-09-10',
+      endsOn: '2026-09-15',
+    });
+    expect(createResponse.status).toBe(201);
+    expect(createResponse.body.event.title).toBe('Midterm Exams');
   });
 });

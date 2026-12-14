@@ -1,0 +1,621 @@
+import 'dart:convert';
+import 'dart:io' show Platform;
+
+import 'package:http/http.dart' as http;
+
+class ApiException implements Exception {
+  const ApiException(this.statusCode, this.message);
+
+  final int statusCode;
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+const configuredApiBaseUrl = String.fromEnvironment('PAMS_API_BASE_URL');
+
+String get apiBaseUrl => configuredApiBaseUrl.isNotEmpty
+    ? configuredApiBaseUrl
+    : Platform.isAndroid
+        ? 'http://10.0.2.2:4000/api/v1'
+        : 'http://127.0.0.1:4000/api/v1';
+
+class PamsApi {
+  PamsApi({http.Client? client, String? baseUrl})
+      : _client = client ?? http.Client(),
+        baseUrl = baseUrl ?? apiBaseUrl;
+
+  final http.Client _client;
+  final String baseUrl;
+
+  Future<Map<String, dynamic>> _request(
+    String path, {
+    String? token,
+    String method = 'GET',
+    Map<String, dynamic>? body,
+  }) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final headers = <String, String>{'Content-Type': 'application/json'};
+    if (token != null) headers['Authorization'] = 'Bearer $token';
+    final request = http.Request(method, uri)..headers.addAll(headers);
+    if (body != null) request.body = jsonEncode(body);
+    final streamed = await _client.send(request);
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      var message = 'Request failed (${response.statusCode}).';
+      try {
+        message = (jsonDecode(response.body) as Map<String, dynamic>)['error']
+                ?['message'] as String? ??
+            message;
+      } catch (_) {}
+      throw ApiException(response.statusCode, message);
+    }
+    if (response.body.isEmpty) return <String, dynamic>{};
+    return jsonDecode(response.body) as Map<String, dynamic>;
+  }
+
+  Future<String> _requestText(String path, {String? token}) async {
+    final uri = Uri.parse('$baseUrl$path');
+    final headers = <String, String>{};
+    if (token != null) headers['Authorization'] = 'Bearer $token';
+    final request = http.Request('GET', uri)..headers.addAll(headers);
+    final streamed = await _client.send(request);
+    final response = await http.Response.fromStream(streamed);
+    if (response.statusCode < 200 || response.statusCode >= 300) {
+      throw ApiException(
+        response.statusCode,
+        'Export failed (${response.statusCode}).',
+      );
+    }
+    return response.body;
+  }
+
+  // Authentication & Users
+  Future<Map<String, dynamic>> signIn(String email, String password) =>
+      _request('/auth/login',
+          method: 'POST', body: {'email': email, 'password': password});
+
+  Future<void> signOut(String refreshToken) async {
+    await _request('/auth/logout',
+        method: 'POST', body: {'refreshToken': refreshToken});
+  }
+
+  Future<Map<String, dynamic>> refreshSession(String refreshToken) =>
+      _request('/auth/refresh',
+          method: 'POST', body: {'refreshToken': refreshToken});
+
+  Future<List<Map<String, dynamic>>> listUsers(String token) async =>
+      _items(await _request('/auth/users', token: token), 'users');
+
+  Future<Map<String, dynamic>> provisionUser(
+    String token, {
+    required String email,
+    required String fullName,
+    required String password,
+    required String role,
+    String? teacherId,
+    List<String>? branchIds,
+  }) async =>
+      (await _request('/auth/users', token: token, method: 'POST', body: {
+        'email': email,
+        'fullName': fullName,
+        'password': password,
+        'role': role,
+        if (teacherId != null && teacherId.isNotEmpty) 'teacherId': teacherId,
+        if (branchIds != null) 'branchIds': branchIds,
+      }))['user'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> updateUser(
+    String token,
+    String userId, {
+    String? fullName,
+    bool? isActive,
+    List<String>? branchIds,
+  }) async =>
+      (await _request('/auth/users/${Uri.encodeComponent(userId)}',
+          token: token,
+          method: 'PATCH',
+          body: {
+            if (fullName != null) 'fullName': fullName,
+            if (isActive != null) 'isActive': isActive,
+            if (branchIds != null) 'branchIds': branchIds,
+          }))['user'] as Map<String, dynamic>;
+
+  // College & Calendar
+  Future<Map<String, dynamic>> getCollege(String token) async =>
+      (await _request('/college', token: token))['college']
+          as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> updateCollege(
+    String token, {
+    String? name,
+    String? code,
+    double? attendanceThresholdPercent,
+  }) async =>
+      (await _request('/college', token: token, method: 'PATCH', body: {
+        if (name != null) 'name': name,
+        if (code != null) 'code': code.isEmpty ? null : code,
+        if (attendanceThresholdPercent != null)
+          'attendanceThresholdPercent': attendanceThresholdPercent,
+      }))['college'] as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> listCalendarEvents(
+    String token, {
+    String? academicYearId,
+  }) async =>
+      _items(
+        await _request(
+          academicYearId == null
+              ? '/academic-calendar'
+              : '/academic-calendar?academicYearId=${Uri.encodeQueryComponent(academicYearId)}',
+          token: token,
+        ),
+        'events',
+      );
+
+  Future<Map<String, dynamic>> createCalendarEvent(
+    String token, {
+    String? academicYearId,
+    required String title,
+    required String eventType,
+    required String startsOn,
+    required String endsOn,
+    String? description,
+  }) async =>
+      (await _request('/academic-calendar',
+          token: token,
+          method: 'POST',
+          body: {
+            if (academicYearId != null && academicYearId.isNotEmpty)
+              'academicYearId': academicYearId,
+            'title': title,
+            'eventType': eventType,
+            'startsOn': startsOn,
+            'endsOn': endsOn,
+            if (description != null && description.isNotEmpty)
+              'description': description,
+          }))['event'] as Map<String, dynamic>;
+
+  Future<void> deleteCalendarEvent(String token, String eventId) async {
+    await _request('/academic-calendar/${Uri.encodeComponent(eventId)}',
+        token: token, method: 'DELETE');
+  }
+
+  // Branches
+  Future<List<Map<String, dynamic>>> listBranches(String token) async =>
+      _items(await _request('/branches', token: token), 'branches');
+
+  Future<Map<String, dynamic>> createBranch(
+    String token, {
+    required String name,
+    required String code,
+  }) async =>
+      (await _request('/branches',
+          token: token,
+          method: 'POST',
+          body: {'name': name, 'code': code}))['branch'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> updateBranch(
+    String token,
+    String branchId, {
+    String? name,
+    String? code,
+  }) async =>
+      (await _request('/branches/${Uri.encodeComponent(branchId)}',
+          token: token,
+          method: 'PATCH',
+          body: {
+            if (name != null) 'name': name,
+            if (code != null) 'code': code,
+          }))['branch'] as Map<String, dynamic>;
+
+  Future<void> deleteBranch(String token, String branchId) async {
+    await _request('/branches/${Uri.encodeComponent(branchId)}',
+        token: token, method: 'DELETE');
+  }
+
+  // Academic Years, Semesters & Sections
+  Future<List<Map<String, dynamic>>> listAcademicYears(String token) async =>
+      _items(
+          await _request('/academic-years', token: token), 'academicYears');
+
+  Future<Map<String, dynamic>> createAcademicYear(
+    String token, {
+    required String name,
+    required String startsOn,
+    required String endsOn,
+  }) async =>
+      (await _request('/academic-years',
+          token: token,
+          method: 'POST',
+          body: {'name': name, 'startsOn': startsOn, 'endsOn': endsOn}))[
+          'academicYear'] as Map<String, dynamic>;
+
+  Future<void> deleteAcademicYear(String token, String academicYearId) async {
+    await _request('/academic-years/${Uri.encodeComponent(academicYearId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<List<Map<String, dynamic>>> listSemesters(
+    String token,
+    String academicYearId,
+  ) async =>
+      _items(
+        await _request(
+          '/academic-years/${Uri.encodeComponent(academicYearId)}/semesters',
+          token: token,
+        ),
+        'semesters',
+      );
+
+  Future<Map<String, dynamic>> createSemester(
+    String token,
+    String academicYearId, {
+    required int number,
+    String? name,
+  }) async =>
+      (await _request(
+        '/academic-years/${Uri.encodeComponent(academicYearId)}/semesters',
+        token: token,
+        method: 'POST',
+        body: {
+          'number': number,
+          if (name != null && name.isNotEmpty) 'name': name,
+        },
+      ))['semester'] as Map<String, dynamic>;
+
+  Future<void> deleteSemester(String token, String semesterId) async {
+    await _request('/semesters/${Uri.encodeComponent(semesterId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<List<Map<String, dynamic>>> listSections(
+    String token,
+    String branchId, {
+    String? academicYearId,
+  }) async {
+    final query = academicYearId == null
+        ? ''
+        : '?academicYearId=${Uri.encodeQueryComponent(academicYearId)}';
+    return _items(
+      await _request(
+        '/branches/${Uri.encodeComponent(branchId)}/sections$query',
+        token: token,
+      ),
+      'sections',
+    );
+  }
+
+  Future<Map<String, dynamic>> createSection(
+    String token,
+    String branchId, {
+    required String semesterId,
+    required int yearOfStudy,
+    required String name,
+  }) async =>
+      (await _request(
+        '/branches/${Uri.encodeComponent(branchId)}/sections',
+        token: token,
+        method: 'POST',
+        body: {
+          'semesterId': semesterId,
+          'yearOfStudy': yearOfStudy,
+          'name': name,
+        },
+      ))['section'] as Map<String, dynamic>;
+
+  Future<void> deleteSection(String token, String sectionId) async {
+    await _request('/sections/${Uri.encodeComponent(sectionId)}',
+        token: token, method: 'DELETE');
+  }
+
+  // Subjects, Teachers & Assignments
+  Future<List<Map<String, dynamic>>> listSubjects(
+    String token, {
+    String? branchId,
+  }) async {
+    final query = branchId == null
+        ? ''
+        : '?branchId=${Uri.encodeQueryComponent(branchId)}';
+    return _items(await _request('/subjects$query', token: token), 'subjects');
+  }
+
+  Future<Map<String, dynamic>> createSubject(
+    String token, {
+    required String branchId,
+    required String code,
+    required String name,
+    required String type,
+  }) async =>
+      (await _request('/subjects', token: token, method: 'POST', body: {
+        'branchId': branchId,
+        'code': code,
+        'name': name,
+        'type': type,
+      }))['subject'] as Map<String, dynamic>;
+
+  Future<void> deleteSubject(String token, String subjectId) async {
+    await _request('/subjects/${Uri.encodeComponent(subjectId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<List<Map<String, dynamic>>> listTeachers(
+    String token, {
+    String? search,
+  }) async {
+    final query = (search == null || search.trim().isEmpty)
+        ? ''
+        : '?search=${Uri.encodeQueryComponent(search.trim())}';
+    return _items(await _request('/teachers$query', token: token), 'teachers');
+  }
+
+  Future<Map<String, dynamic>> createTeacher(
+    String token, {
+    required String teacherCode,
+    required String fullName,
+  }) async =>
+      (await _request('/teachers', token: token, method: 'POST', body: {
+        'teacherCode': teacherCode,
+        'fullName': fullName,
+      }))['teacher'] as Map<String, dynamic>;
+
+  Future<void> deleteTeacher(String token, String teacherId) async {
+    await _request('/teachers/${Uri.encodeComponent(teacherId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<List<Map<String, dynamic>>> assignments(String token) async => _items(
+      await _request('/teaching-assignments', token: token), 'assignments');
+
+  Future<Map<String, dynamic>> createAssignment(
+    String token, {
+    required String teacherId,
+    required String subjectId,
+    required String sectionId,
+  }) async =>
+      (await _request('/teaching-assignments',
+          token: token,
+          method: 'POST',
+          body: {
+            'teacherId': teacherId,
+            'subjectId': subjectId,
+            'sectionId': sectionId,
+          }))['assignment'] as Map<String, dynamic>;
+
+  Future<void> deleteAssignment(String token, String assignmentId) async {
+    await _request('/teaching-assignments/${Uri.encodeComponent(assignmentId)}',
+        token: token, method: 'DELETE');
+  }
+
+  // Students
+  Future<List<Map<String, dynamic>>> students(
+    String token,
+    String sectionId,
+  ) async =>
+      _items(
+          await _request(
+              '/students?sectionId=${Uri.encodeQueryComponent(sectionId)}',
+              token: token),
+          'students');
+
+  Future<List<Map<String, dynamic>>> listStudents(
+    String token, {
+    String? branchId,
+    String? academicYearId,
+    String? sectionId,
+    String? search,
+  }) async {
+    final params = <String>[];
+    if (branchId != null && branchId.isNotEmpty) {
+      params.add('branchId=${Uri.encodeQueryComponent(branchId)}');
+    }
+    if (academicYearId != null && academicYearId.isNotEmpty) {
+      params.add('academicYearId=${Uri.encodeQueryComponent(academicYearId)}');
+    }
+    if (sectionId != null && sectionId.isNotEmpty) {
+      params.add('sectionId=${Uri.encodeQueryComponent(sectionId)}');
+    }
+    if (search != null && search.trim().isNotEmpty) {
+      params.add('search=${Uri.encodeQueryComponent(search.trim())}');
+    }
+    final query = params.isEmpty ? '' : '?${params.join('&')}';
+    return _items(await _request('/students$query', token: token), 'students');
+  }
+
+  Future<Map<String, dynamic>> createStudent(
+    String token, {
+    required String pin,
+    required String fullName,
+    required String academicYearId,
+    required String sectionId,
+  }) async =>
+      (await _request('/students', token: token, method: 'POST', body: {
+        'pin': pin,
+        'fullName': fullName,
+        'academicYearId': academicYearId,
+        'sectionId': sectionId,
+      }))['student'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> updateStudent(
+    String token,
+    String studentId, {
+    String? pin,
+    String? fullName,
+  }) async =>
+      (await _request('/students/${Uri.encodeComponent(studentId)}',
+          token: token,
+          method: 'PATCH',
+          body: {
+            if (pin != null) 'pin': pin,
+            if (fullName != null) 'fullName': fullName,
+          }))['student'] as Map<String, dynamic>;
+
+  // Rooms & Labs
+  Future<List<Map<String, dynamic>>> listRooms(
+    String token, {
+    String? branchId,
+  }) async {
+    final query = branchId == null
+        ? ''
+        : '?branchId=${Uri.encodeQueryComponent(branchId)}';
+    return _items(await _request('/rooms$query', token: token), 'rooms');
+  }
+
+  Future<Map<String, dynamic>> createRoom(
+    String token, {
+    String? branchId,
+    required String code,
+    required String name,
+    required String type,
+    required int capacity,
+    List<String> equipment = const [],
+  }) async =>
+      (await _request('/rooms', token: token, method: 'POST', body: {
+        if (branchId != null && branchId.isNotEmpty) 'branchId': branchId,
+        'code': code,
+        'name': name,
+        'type': type,
+        'capacity': capacity,
+        'equipment': equipment,
+      }))['room'] as Map<String, dynamic>;
+
+  Future<void> deleteRoom(String token, String roomId) async {
+    await _request('/rooms/${Uri.encodeComponent(roomId)}',
+        token: token, method: 'DELETE');
+  }
+
+  // Bulk Import & Export
+  Future<Map<String, dynamic>> importStudents(
+    String token, {
+    required String academicYearId,
+    required String sectionId,
+    required List<Map<String, String>> students,
+  }) =>
+      _request('/imports/students', token: token, method: 'POST', body: {
+        'academicYearId': academicYearId,
+        'sectionId': sectionId,
+        'students': students,
+      });
+
+  Future<Map<String, dynamic>> importTeachers(
+    String token, {
+    required List<Map<String, String>> teachers,
+  }) =>
+      _request('/imports/teachers',
+          token: token, method: 'POST', body: {'teachers': teachers});
+
+  Future<String> exportStudentsCsv(String token, {String? sectionId}) =>
+      _requestText(
+        sectionId == null
+            ? '/exports/students'
+            : '/exports/students?sectionId=${Uri.encodeQueryComponent(sectionId)}',
+        token: token,
+      );
+
+  Future<String> exportTeachersCsv(String token) =>
+      _requestText('/exports/teachers', token: token);
+
+  // Attendance
+  Future<List<Map<String, dynamic>>> sessions(
+          String token, String sectionId) async =>
+      _items(
+          await _request(
+              '/attendance-sessions?sectionId=${Uri.encodeQueryComponent(sectionId)}',
+              token: token),
+          'sessions');
+
+  Future<Map<String, dynamic>> session(String token, String id) async =>
+      (await _request('/attendance-sessions/$id', token: token))['session']
+          as Map<String, dynamic>;
+
+  Future<String> createSession(
+    String token,
+    String assignmentId,
+    String date,
+    List<Map<String, dynamic>> records, {
+    required String clientRequestId,
+  }) async =>
+      (await _request('/attendance-sessions',
+          token: token,
+          method: 'POST',
+          body: {
+            'teachingAssignmentId': assignmentId,
+            'attendanceDate': date,
+            'clientRequestId': clientRequestId,
+            'records': records,
+          }))['sessionId'] as String;
+
+  Future<void> correctRecord(
+    String token,
+    String recordId,
+    String status,
+    String reason,
+  ) async {
+    await _request('/attendance-records/$recordId',
+        token: token,
+        method: 'PATCH',
+        body: {'status': status, 'reason': reason});
+  }
+
+  // Marks
+  Future<List<Map<String, dynamic>>> assessments(
+    String token,
+    String assignmentId,
+  ) async =>
+      _items(
+        await _request(
+          '/teaching-assignments/${Uri.encodeComponent(assignmentId)}/assessments',
+          token: token,
+        ),
+        'assessments',
+      );
+
+  Future<Map<String, dynamic>> assessment(
+    String token,
+    String assessmentId,
+  ) async =>
+      (await _request('/assessments/${Uri.encodeComponent(assessmentId)}',
+          token: token))['assessment'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createAssessment(
+    String token,
+    String assignmentId, {
+    required String title,
+    required String category,
+    required double maxMarks,
+    String? assessmentDate,
+  }) async =>
+      (await _request(
+        '/teaching-assignments/${Uri.encodeComponent(assignmentId)}/assessments',
+        token: token,
+        method: 'POST',
+        body: {
+          'title': title,
+          'category': category,
+          'maxMarks': maxMarks,
+          if (assessmentDate != null && assessmentDate.isNotEmpty)
+            'assessmentDate': assessmentDate,
+        },
+      ))['assessment'] as Map<String, dynamic>;
+
+  Future<void> saveAssessmentMarks(
+    String token,
+    String assessmentId,
+    List<Map<String, dynamic>> entries, {
+    required String clientRequestId,
+  }) async {
+    await _request(
+      '/assessments/${Uri.encodeComponent(assessmentId)}/marks',
+      token: token,
+      method: 'PUT',
+      body: {'clientRequestId': clientRequestId, 'entries': entries},
+    );
+  }
+
+  static List<Map<String, dynamic>> _items(
+    Map<String, dynamic> response,
+    String key,
+  ) =>
+      (response[key] as List<dynamic>).cast<Map<String, dynamic>>();
+}

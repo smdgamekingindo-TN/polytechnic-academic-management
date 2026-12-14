@@ -23,10 +23,10 @@ Future<void> pumpApp(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('PAMS opens the teacher sign-in screen', (tester) async {
+  testWidgets('PAMS opens the multi-role sign-in screen', (tester) async {
     await pumpApp(tester);
 
-    expect(find.text('PAMS Teacher'), findsOneWidget);
+    expect(find.text('PAMS'), findsOneWidget);
     expect(find.text('College email'), findsOneWidget);
     expect(find.text('Password'), findsOneWidget);
     expect(find.text('Sign in'), findsOneWidget);

@@ -8,7 +8,7 @@ const { auth, service } = vi.hoisted(() => ({
     collegeId: '00000000-0000-4000-8000-000000000001',
     branchIds: ['00000000-0000-4000-8000-000000000002'],
   },
-  service: { createStudent: vi.fn(), createTeacher: vi.fn() },
+  service: { createStudent: vi.fn(), listStudents: vi.fn(), createTeacher: vi.fn(), listTeachers: vi.fn() },
 }));
 
 vi.mock('../middleware/authentication.js', () => ({
@@ -33,8 +33,8 @@ vi.mock('../middleware/authentication.js', () => ({
       next();
     },
 }));
-vi.mock('../students/service.js', () => ({ createStudent: service.createStudent }));
-vi.mock('../teachers/service.js', () => ({ createTeacher: service.createTeacher }));
+vi.mock('../students/service.js', () => ({ createStudent: service.createStudent, listStudents: service.listStudents }));
+vi.mock('../teachers/service.js', () => ({ createTeacher: service.createTeacher, listTeachers: service.listTeachers }));
 
 import { importRouter } from './imports.js';
 import { errorHandler } from '../middleware/error-handler.js';
@@ -193,5 +193,35 @@ describe('bulk import routes', () => {
     expect(response.status).toBe(200);
     expect(response.body).toMatchObject({ imported: 1, rejected: 1 });
     expect(service.createTeacher).toHaveBeenCalledTimes(1);
+  });
+
+  it('exports students and teachers as CSV with formula-injection protection', async () => {
+    service.listStudents.mockResolvedValue([
+      {
+        pin: '26CS001',
+        fullName: '=HYPERLINK("bad")',
+        enrollments: [
+          {
+            academicYear: { name: '2026-27' },
+            section: { name: 'A', branch: { code: 'CM' }, semester: { number: 1 } },
+          },
+        ],
+      },
+    ]);
+    const studentRes = await request(app()).get('/api/v1/exports/students');
+    expect(studentRes.status).toBe(200);
+    expect(studentRes.headers['content-type']).toContain('text/csv');
+    expect(studentRes.text).toContain("'=HYPERLINK");
+
+    service.listTeachers.mockResolvedValue([
+      {
+        teacherCode: 'T001',
+        fullName: 'Asha Rao',
+        assignments: [{ subject: { code: 'CS101' }, section: { name: 'A', branch: { code: 'CM' } } }],
+      },
+    ]);
+    const teacherRes = await request(app()).get('/api/v1/exports/teachers');
+    expect(teacherRes.status).toBe(200);
+    expect(teacherRes.text).toContain('T001,Asha Rao,CS101 (CM-A)');
   });
 });

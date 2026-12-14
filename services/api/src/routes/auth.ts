@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { login, provisionUser, refreshSession, revokeSession } from '../auth/service.js';
+import { listUsers, login, provisionUser, refreshSession, revokeSession, updateUser } from '../auth/service.js';
 import { authenticate, requireRoles } from '../middleware/authentication.js';
 import { validateBody } from '../middleware/validation.js';
 
@@ -19,6 +19,11 @@ const provisionUserSchema = z.object({
   teacherId: z.string().uuid().optional(),
   branchIds: z.array(z.string().uuid()).max(100).optional(),
 });
+const updateUserSchema = z.object({
+  fullName: z.string().trim().min(2).max(120).optional(),
+  isActive: z.boolean().optional(),
+  branchIds: z.array(z.string().uuid()).max(100).optional(),
+}).refine((value) => Object.keys(value).length > 0, 'At least one field must be provided.');
 
 const loginLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
@@ -51,6 +56,11 @@ router.post('/logout', validateBody(refreshSchema), async (request, response) =>
   response.status(204).end();
 });
 
+router.get('/users', authenticate, requireRoles('ADMIN'), async (request, response) => {
+  const users = await listUsers(request.auth!.collegeId);
+  response.status(200).json({ users });
+});
+
 router.post('/users', authenticate, requireRoles('ADMIN'), validateBody(provisionUserSchema), async (request, response) => {
   try {
     const user = await provisionUser({ ...request.body, collegeId: request.auth!.collegeId });
@@ -63,6 +73,33 @@ router.post('/users', authenticate, requireRoles('ADMIN'), validateBody(provisio
     }
     if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
       response.status(409).json({ error: { code: 'EMAIL_ALREADY_EXISTS', message: 'An account with this email already exists.' } });
+      return;
+    }
+    throw error;
+  }
+});
+
+router.patch('/users/:userId', authenticate, requireRoles('ADMIN'), validateBody(updateUserSchema), async (request, response) => {
+  try {
+    const user = await updateUser({
+      ...request.body,
+      collegeId: request.auth!.collegeId,
+      userId: request.params.userId!,
+      actorId: request.auth!.id,
+    });
+    if (!user) {
+      response.status(404).json({ error: { code: 'USER_NOT_FOUND', message: 'The user was not found in this college.' } });
+      return;
+    }
+    response.status(200).json({ user });
+  } catch (error) {
+    const code = error instanceof Error ? error.message : '';
+    if (code === 'CANNOT_DEACTIVATE_SELF') {
+      response.status(400).json({ error: { code, message: 'You cannot deactivate your own active admin account.' } });
+      return;
+    }
+    if (code === 'HOD_BRANCH_SCOPE_REQUIRED' || code === 'INVALID_BRANCH_SCOPE') {
+      response.status(400).json({ error: { code, message: 'The supplied branch scope is invalid.' } });
       return;
     }
     throw error;

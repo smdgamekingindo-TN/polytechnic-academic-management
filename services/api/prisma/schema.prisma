@@ -51,22 +51,24 @@ enum ResourceStatus {
 }
 
 model College {
-  id        String     @id @default(uuid()) @db.Uuid
-  name      String
-  code      String?    @unique
-  createdAt DateTime   @default(now()) @map("created_at")
-  updatedAt DateTime   @updatedAt @map("updated_at")
-  branches      Branch[]
-  curriculums   Curriculum[]
-  resources     AcademicResource[]
-  aiConfiguration CollegeAiConfiguration?
-  academicYears AcademicYear[]
-  students      Student[]
-  teachers  Teacher[]
-  users     User[]
-  rooms     Room[]
-  scheduleDays ScheduleDay[]
-  periodSlots PeriodSlot[]
+  id                         String     @id @default(uuid()) @db.Uuid
+  name                       String
+  code                       String?    @unique
+  attendanceThresholdPercent Float      @default(75) @map("attendance_threshold_percent")
+  createdAt                  DateTime   @default(now()) @map("created_at")
+  updatedAt                  DateTime   @updatedAt @map("updated_at")
+  branches                   Branch[]
+  curriculums                Curriculum[]
+  resources                  AcademicResource[]
+  aiConfiguration            CollegeAiConfiguration?
+  academicYears              AcademicYear[]
+  academicCalendarEvents     AcademicCalendarEvent[]
+  students                   Student[]
+  teachers                   Teacher[]
+  users                      User[]
+  rooms                      Room[]
+  scheduleDays               ScheduleDay[]
+  periodSlots                PeriodSlot[]
 
   @@map("colleges")
 }
@@ -100,9 +102,10 @@ model AcademicYear {
   endsOn    DateTime   @db.Date @map("ends_on")
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
-  semesters Semester[]
-  enrollments Enrollment[]
-  college     College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+  semesters      Semester[]
+  enrollments    Enrollment[]
+  calendarEvents AcademicCalendarEvent[]
+  college        College      @relation(fields: [collegeId], references: [id], onDelete: Restrict)
 
   @@unique([collegeId, name])
   @@index([collegeId, startsOn, endsOn])
@@ -709,4 +712,31 @@ model CollegeAiConfiguration {
   college           College  @relation(fields: [collegeId], references: [id], onDelete: Cascade)
 
   @@map("college_ai_configurations")
+}
+
+enum CalendarEventType {
+  HOLIDAY
+  EXAM
+  WORKING_DAY
+  DEADLINE
+  EVENT
+}
+
+model AcademicCalendarEvent {
+  id             String            @id @default(uuid()) @db.Uuid
+  collegeId      String            @db.Uuid @map("college_id")
+  academicYearId String?           @db.Uuid @map("academic_year_id")
+  title          String            @db.VarChar(160)
+  eventType      CalendarEventType @default(EVENT) @map("event_type")
+  startsOn       DateTime          @db.Date @map("starts_on")
+  endsOn         DateTime          @db.Date @map("ends_on")
+  description    String?           @db.VarChar(500)
+  createdAt      DateTime          @default(now()) @map("created_at")
+  updatedAt      DateTime          @updatedAt @map("updated_at")
+  college        College           @relation(fields: [collegeId], references: [id], onDelete: Cascade)
+  academicYear   AcademicYear?     @relation(fields: [academicYearId], references: [id], onDelete: SetNull)
+
+  @@index([collegeId, startsOn, endsOn])
+  @@index([academicYearId])
+  @@map("academic_calendar_events")
 }

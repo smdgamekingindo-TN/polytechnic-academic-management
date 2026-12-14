@@ -2,11 +2,15 @@ import { Router } from 'express';
 import { z } from 'zod';
 import {
   createBranch,
+  createCalendarEvent,
   deleteBranch,
+  deleteCalendarEvent,
   getBranch,
   getCollege,
   listBranches,
+  listCalendarEvents,
   updateBranch,
+  updateCalendarEvent,
   updateCollege,
 } from '../college/service.js';
 import { authenticate, requireRoles } from '../middleware/authentication.js';
@@ -17,6 +21,27 @@ const router = Router();
 const updateCollegeSchema = z.object({
   name: z.string().trim().min(2).max(160).optional(),
   code: z.string().trim().min(2).max(32).nullable().optional(),
+  attendanceThresholdPercent: z.number().min(0).max(100).optional(),
+}).refine((value) => Object.keys(value).length > 0, 'At least one field must be provided.');
+
+const dateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).transform((value) => new Date(`${value}T00:00:00.000Z`));
+
+const createCalendarEventSchema = z.object({
+  academicYearId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(2).max(160),
+  eventType: z.enum(['HOLIDAY', 'EXAM', 'WORKING_DAY', 'DEADLINE', 'EVENT']).default('EVENT'),
+  startsOn: dateSchema,
+  endsOn: dateSchema,
+  description: z.string().trim().max(500).nullable().optional(),
+}).refine((value) => value.endsOn >= value.startsOn, 'End date must be on or after start date.');
+
+const updateCalendarEventSchema = z.object({
+  academicYearId: z.string().uuid().nullable().optional(),
+  title: z.string().trim().min(2).max(160).optional(),
+  eventType: z.enum(['HOLIDAY', 'EXAM', 'WORKING_DAY', 'DEADLINE', 'EVENT']).optional(),
+  startsOn: dateSchema.optional(),
+  endsOn: dateSchema.optional(),
+  description: z.string().trim().max(500).nullable().optional(),
 }).refine((value) => Object.keys(value).length > 0, 'At least one field must be provided.');
 
 const createBranchSchema = z.object({
@@ -132,6 +157,60 @@ router.delete('/branches/:branchId', requireRoles('ADMIN'), async (request, resp
     }
     throw error;
   }
+});
+
+router.get('/academic-calendar', async (request, response) => {
+  const academicYearId = typeof request.query.academicYearId === 'string' ? request.query.academicYearId : undefined;
+  const events = await listCalendarEvents({
+    collegeId: request.auth!.collegeId,
+    ...(academicYearId ? { academicYearId } : {}),
+  });
+  response.status(200).json({ events });
+});
+
+router.post('/academic-calendar', requireRoles('ADMIN', 'HOD'), validateBody(createCalendarEventSchema), async (request, response) => {
+  const event = await createCalendarEvent({
+    collegeId: request.auth!.collegeId,
+    ...request.body,
+  });
+  if (!event) {
+    response.status(404).json({ error: { code: 'ACADEMIC_YEAR_NOT_FOUND', message: 'The selected academic year was not found in this college.' } });
+    return;
+  }
+  response.status(201).json({ event });
+});
+
+router.patch('/academic-calendar/:eventId', requireRoles('ADMIN', 'HOD'), validateBody(updateCalendarEventSchema), async (request, response) => {
+  const result = await updateCalendarEvent({
+    collegeId: request.auth!.collegeId,
+    eventId: request.params.eventId!,
+    ...request.body,
+  });
+  if (result.kind === 'NOT_FOUND') {
+    response.status(404).json({ error: { code: 'CALENDAR_EVENT_NOT_FOUND', message: 'The calendar event was not found.' } });
+    return;
+  }
+  if (result.kind === 'ACADEMIC_YEAR_NOT_FOUND') {
+    response.status(404).json({ error: { code: 'ACADEMIC_YEAR_NOT_FOUND', message: 'The selected academic year was not found in this college.' } });
+    return;
+  }
+  if (result.kind === 'INVALID_RANGE') {
+    response.status(400).json({ error: { code: 'INVALID_DATE_RANGE', message: 'End date must be on or after start date.' } });
+    return;
+  }
+  response.status(200).json({ event: result.event });
+});
+
+router.delete('/academic-calendar/:eventId', requireRoles('ADMIN', 'HOD'), async (request, response) => {
+  const deleted = await deleteCalendarEvent({
+    collegeId: request.auth!.collegeId,
+    eventId: request.params.eventId!,
+  });
+  if (!deleted) {
+    response.status(404).json({ error: { code: 'CALENDAR_EVENT_NOT_FOUND', message: 'The calendar event was not found.' } });
+    return;
+  }
+  response.status(204).end();
 });
 
 export { router as collegeRouter };

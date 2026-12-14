@@ -199,3 +199,81 @@ export async function provisionUser(input: {
     return publicUser(user);
   });
 }
+
+export async function listUsers(collegeId: string) {
+  const users = await prisma.user.findMany({
+    where: { collegeId },
+    orderBy: [{ role: 'asc' }, { fullName: 'asc' }],
+    select: {
+      id: true,
+      email: true,
+      fullName: true,
+      role: true,
+      collegeId: true,
+      teacherId: true,
+      isActive: true,
+      createdAt: true,
+      branchAccess: { select: { branchId: true } },
+    },
+  });
+  return users.map((user) => ({
+    ...publicUser(user),
+    isActive: user.isActive,
+    createdAt: user.createdAt,
+  }));
+}
+
+export async function updateUser(input: {
+  collegeId: string;
+  userId: string;
+  actorId: string;
+  fullName?: string;
+  isActive?: boolean;
+  branchIds?: string[];
+}) {
+  if (input.userId === input.actorId && input.isActive === false) {
+    throw new Error('CANNOT_DEACTIVATE_SELF');
+  }
+  const existing = await prisma.user.findFirst({
+    where: { id: input.userId, collegeId: input.collegeId },
+    include: { branchAccess: { select: { branchId: true } } },
+  });
+  if (!existing) return null;
+
+  const branchIds = input.branchIds ? [...new Set(input.branchIds)] : undefined;
+  if (existing.role === 'HOD' && branchIds !== undefined && branchIds.length === 0) {
+    throw new Error('HOD_BRANCH_SCOPE_REQUIRED');
+  }
+
+  return prisma.$transaction(async (tx) => {
+    if (branchIds && branchIds.length > 0) {
+      const count = await tx.branch.count({
+        where: { id: { in: branchIds }, collegeId: input.collegeId },
+      });
+      if (count !== branchIds.length) throw new Error('INVALID_BRANCH_SCOPE');
+    }
+    if (branchIds !== undefined) {
+      await tx.userBranchAccess.deleteMany({ where: { userId: existing.id } });
+      if (branchIds.length > 0) {
+        await tx.userBranchAccess.createMany({
+          data: branchIds.map((branchId) => ({ userId: existing.id, branchId })),
+        });
+      }
+    }
+    const updated = await tx.user.update({
+      where: { id: existing.id },
+      data: {
+        ...(input.fullName !== undefined ? { fullName: input.fullName } : {}),
+        ...(input.isActive !== undefined ? { isActive: input.isActive } : {}),
+      },
+      include: { branchAccess: { select: { branchId: true } } },
+    });
+    if (input.isActive === false) {
+      await tx.refreshSession.updateMany({
+        where: { userId: existing.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+    return { ...publicUser(updated), isActive: updated.isActive, createdAt: updated.createdAt };
+  });
+}

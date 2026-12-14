@@ -104,9 +104,10 @@ class SessionController {
     try {
       final next = await _onRefresh(current['refreshToken'] as String);
       final nextUser = next['user'];
-      if (nextUser is! Map || nextUser['role'] != 'TEACHER') {
+      const allowedRoles = {'ADMIN', 'HOD', 'TEACHER'};
+      if (nextUser is! Map || !allowedRoles.contains(nextUser['role'])) {
         await _expireSession(
-          'This mobile attendance workspace is for teacher accounts.',
+          'This account role is not authorized in PAMS.',
         );
       }
       await _sessionStore.save(next);

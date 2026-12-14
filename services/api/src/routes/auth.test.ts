@@ -6,6 +6,8 @@ import { signAccessToken } from '../auth/tokens.js';
 const mocks = vi.hoisted(() => ({
   login: vi.fn(),
   provisionUser: vi.fn(),
+  listUsers: vi.fn(),
+  updateUser: vi.fn(),
   refreshSession: vi.fn(),
   revokeSession: vi.fn(),
   getAuthenticatedUser: vi.fn(),
@@ -103,5 +105,34 @@ describe('authentication routes', () => {
     const response = await request(app).post('/api/v1/auth/refresh').send({ refreshToken: 'o'.repeat(48) });
     expect(response.status).toBe(401);
     expect(response.body.error.code).toBe('INVALID_REFRESH_TOKEN');
+  });
+
+  it('lists and updates users for Admin only', async () => {
+    const adminToken = await signAccessToken({
+      id: '11111111-1111-4111-8111-111111111111',
+      role: 'ADMIN',
+      collegeId: '22222222-2222-4222-8222-222222222222',
+    });
+    mocks.getAuthenticatedUser.mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      email: 'admin@example.com',
+      fullName: 'PAMS Admin',
+      role: 'ADMIN',
+      collegeId: '22222222-2222-4222-8222-222222222222',
+      teacherId: null,
+      branchIds: [],
+    });
+    mocks.listUsers.mockResolvedValue([{ id: 'u1', email: 't@example.com', role: 'TEACHER', isActive: true }]);
+    const listRes = await request(app).get('/api/v1/auth/users').set('Authorization', `Bearer ${adminToken}`);
+    expect(listRes.status).toBe(200);
+    expect(listRes.body.users).toHaveLength(1);
+
+    mocks.updateUser.mockResolvedValue({ id: 'u1', email: 't@example.com', role: 'TEACHER', isActive: false });
+    const patchRes = await request(app)
+      .patch('/api/v1/auth/users/u1')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .send({ isActive: false });
+    expect(patchRes.status).toBe(200);
+    expect(patchRes.body.user.isActive).toBe(false);
   });
 });

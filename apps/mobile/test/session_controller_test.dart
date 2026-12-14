@@ -177,4 +177,41 @@ void main() {
     expect(await store.read(), isNull);
     expect(controller.session, isNull);
   });
+
+  test('allows ADMIN and HOD roles during token refresh', () async {
+    for (final role in ['ADMIN', 'HOD']) {
+      final backend = _MemorySecureStorage();
+      final store = AuthSessionStore(backend: backend);
+      final now = DateTime.utc(2026, 12, 14, 10, 0);
+      final freshAccess = _tokenWithExpiry(
+        now.add(const Duration(minutes: 15)),
+      );
+
+      final controller = SessionController(
+        sessionStore: store,
+        now: () => now,
+        isUnauthorized: (error) =>
+            error is ApiException && error.statusCode == 401,
+        onRefresh: (_) async => {
+          'accessToken': freshAccess,
+          'refreshToken': 'refresh-2',
+          'refreshTokenExpiresAt':
+              now.add(const Duration(days: 30)).toIso8601String(),
+          'user': {'id': 'user-1', 'role': role},
+        },
+      );
+
+      controller.setSession(
+        _sessionPayload(
+          accessExpiry: now.add(const Duration(seconds: 30)),
+          refreshExpiry: now.add(const Duration(days: 10)),
+          role: role,
+        ),
+      );
+
+      final seenToken = await controller.runAuthenticated((token) async => token);
+      expect(seenToken, freshAccess);
+      expect(controller.user?['role'], role);
+    }
+  });
 }
