@@ -1,12 +1,26 @@
-# PAMS Mobile
+# PAMS Flutter Client
 
-Flutter/Dart Android client for the Polytechnic Academic Management System.
+Shared Flutter/Dart application for Android, Windows and Linux. Mobile and desktop use the same feature code, local data stores and API contracts; only the platform host and responsive layout differ.
 
 ## Prerequisites
 
 - Flutter SDK with Dart 3.4 or newer
 - Android SDK and an Android device or emulator
 - Reachable PAMS API instance
+
+## Generate platform projects
+
+Generate the native host project for the platform you are building:
+
+```bash
+# Android
+flutter create --platforms=android --org edu.pams .
+
+# Windows and Linux desktop
+flutter create --platforms=windows,linux --org edu.pams .
+```
+
+Desktop local databases use SQLite through `sqflite_common_ffi`; Windows/Linux initialization is performed automatically at startup. The default API address is `http://127.0.0.1:4000/api/v1` on desktop and `http://10.0.2.2:4000/api/v1` on the Android emulator. Override it with `--dart-define=PAMS_API_BASE_URL=...`.
 
 ## Generate the Android platform project
 

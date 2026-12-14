@@ -1,6 +1,6 @@
 # PAMS — Product Scope and Implementation Blueprint
 
-**Status:** Requirements captured; implementation scope is not yet fully approved.  
+**Status:** Requirements captured; implementation scope is not yet fully approved. PC framework selected: Flutter Desktop (Windows + Linux).  
 **Last updated:** 2026-12-14
 
 > This document records confirmed requirements separately from open questions and proposals. Do not treat an unconfirmed proposal as an approved feature. Do not begin implementation of a feature whose important rules remain unresolved.
@@ -33,7 +33,7 @@ Both clients must support the agreed academic workflows, including timetable ope
 | Component | Agreed direction |
 |---|---|
 | Android client | Existing Flutter application |
-| PC client | Desktop application; implementation technology to be finalized |
+| PC client | Flutter Desktop for Windows and Linux; shares Dart/domain/UI code with Android |
 | Backend | Shared API server |
 | Central database | PostgreSQL (existing repository direction) |
 | Client persistence | Local database for offline-capable workflows |
@@ -369,7 +369,7 @@ Ask focused questions and update this document as decisions are made. Do not rep
 
 1. Finalize product requirements and open policy questions.
 2. Finalize shared domain model for curriculum versions, batches, branches, semesters, subjects, sections, teachers and assignments.
-3. Establish PC desktop client with feature parity to mobile.
+3. Establish Windows/Linux desktop targets using the shared Flutter application and verify feature parity with Android.
 4. Establish secure server-side AI configuration and shared-resource storage.
 5. Complete cross-client synchronization and permissions.
 6. Expand the existing marks/attendance calculator functionality.

@@ -2,10 +2,12 @@
 // package transition. Keep the supported Flutter SDK widgets until the
 // replacement package is stable and compatible with this application.
 import 'dart:convert';
+import 'dart:io' show Platform;
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'academic_calculators_screen.dart';
 import 'attendance_draft_store.dart';
@@ -24,13 +26,20 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-const apiBaseUrl = String.fromEnvironment(
-  'PAMS_API_BASE_URL',
-  defaultValue: 'http://10.0.2.2:4000/api/v1',
-);
+const configuredApiBaseUrl = String.fromEnvironment('PAMS_API_BASE_URL');
 
-void main() {
+String get apiBaseUrl => configuredApiBaseUrl.isNotEmpty
+    ? configuredApiBaseUrl
+    : Platform.isAndroid
+        ? 'http://10.0.2.2:4000/api/v1'
+        : 'http://127.0.0.1:4000/api/v1';
+
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  if (Platform.isLinux || Platform.isWindows) {
+    sqfliteFfiInit();
+    databaseFactory = databaseFactoryFfi;
+  }
   runApp(const PamsApp());
 }
 
@@ -48,8 +57,9 @@ class PamsApp extends StatelessWidget {
 }
 
 class PamsApi {
-  PamsApi({http.Client? client, this.baseUrl = apiBaseUrl})
-      : _client = client ?? http.Client();
+  PamsApi({http.Client? client, String? baseUrl})
+      : _client = client ?? http.Client(),
+        baseUrl = baseUrl ?? apiBaseUrl;
   final http.Client _client;
   final String baseUrl;
 

@@ -80,6 +80,60 @@ jobs:
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
 
+  desktop:
+    name: Flutter desktop checks (${{ matrix.platform }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            platform: linux
+            artifact_path: apps/mobile/build/linux/x64/release/bundle/
+          - os: windows-latest
+            platform: windows
+            artifact_path: apps/mobile/build/windows/x64/runner/Release/
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Install Linux desktop dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang cmake ninja-build pkg-config libgtk-3-dev libsecret-1-dev libsqlite3-dev
+      - name: Install dependencies
+        working-directory: apps/mobile
+        run: flutter pub get
+      - name: Format Dart sources
+        working-directory: apps/mobile
+        run: dart format .
+      - name: Analyze
+        working-directory: apps/mobile
+        run: flutter analyze
+      - name: Test
+        working-directory: apps/mobile
+        run: flutter test
+      - name: Generate desktop platform project
+        working-directory: apps/mobile
+        run: flutter create --platforms=linux,windows --org edu.pams .
+      - name: Build Linux desktop
+        if: matrix.platform == 'linux'
+        working-directory: apps/mobile
+        run: flutter build linux --release
+      - name: Build Windows desktop
+        if: matrix.platform == 'windows'
+        working-directory: apps/mobile
+        run: flutter build windows --release
+      - name: Upload desktop application
+        uses: actions/upload-artifact@v4
+        with:
+          name: pams-${{ matrix.platform }}-release
+          path: ${{ matrix.artifact_path }}
+          if-no-files-found: error
+
   api:
     name: API checks
     runs-on: ubuntu-latest
