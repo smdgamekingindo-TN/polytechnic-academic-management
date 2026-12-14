@@ -134,6 +134,7 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
     final assessmentId = _assessmentId;
     final assignment = _selectedAssignment;
     if (assessmentId == null || assignment == null) return;
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -331,6 +332,7 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
   Future<void> _syncQueued() async {
     if (_syncing || _userId.isEmpty) return;
     final items = await _store.queuedForUser(_userId);
+    if (!mounted) return;
     if (items.isEmpty) {
       await _refreshOutbox();
       return;
