@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { signIn, signOut, configureAuthSessionHandler, listBranches, listSections, listTimetables, getTimetable, createTimetableDraft, generateTimetable, transitionTimetable, createBranch, listTeachingAssignments, listSectionStudents, listAttendanceSessions, createAttendanceSession, correctAttendanceRecord, type AuthSession } from './api';
+import { signIn, signOut, configureAuthSessionHandler, listBranches, listSections, listTimetables, getTimetable, createTimetableDraft, generateTimetable, transitionTimetable, createBranch, listTeachingAssignments, listSectionStudents, listAttendanceSessions, createAttendanceSession, correctAttendanceRecord, listAssessments, getAssessment, createAssessment, saveAssessmentMarks, finalizeAssessment, type AuthSession } from './api';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -174,5 +174,39 @@ describe('college setup and timetable actions client', () => {
     await expect(generateTimetable('token', 'tt-1')).resolves.toEqual({ entryCount: 18, searchNodes: 42 });
     await expect(transitionTimetable('token', 'tt-1', 'PUBLISH')).resolves.toMatchObject({ status: 'PUBLISHED' });
     await expect(createBranch('token', { code: 'CM', name: 'Computer' })).resolves.toMatchObject({ code: 'CM' });
+  });
+});
+
+
+describe('marks assessment API client', () => {
+  it('lists, reads, creates, saves and finalizes assessments with authenticated requests', async () => {
+    const assessment = { id: 'assessment-1', title: 'Mid 1', category: 'INTERNAL', maxMarks: 20, status: 'DRAFT', entries: [] };
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ assessments: [assessment] }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ assessment }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ assessment }), { status: 201 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ saved: 1 }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ assessment: { id: 'assessment-1', status: 'FINALIZED' } }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(listAssessments('token', 'assignment-1')).resolves.toEqual([assessment]);
+    await expect(getAssessment('token', 'assessment-1')).resolves.toEqual(assessment);
+    await expect(createAssessment('token', 'assignment-1', {
+      title: 'Mid 1', category: 'INTERNAL', maxMarks: 20,
+    })).resolves.toEqual(assessment);
+    await expect(saveAssessmentMarks('token', 'assessment-1', [{ studentId: 'student-1', marks: 18 }])).resolves.toBeUndefined();
+    await expect(finalizeAssessment('token', 'assessment-1')).resolves.toBeUndefined();
+
+    expect(fetchMock.mock.calls.map(call => call[0])).toEqual([
+      '/api/v1/teaching-assignments/assignment-1/assessments',
+      '/api/v1/assessments/assessment-1',
+      '/api/v1/teaching-assignments/assignment-1/assessments',
+      '/api/v1/assessments/assessment-1/marks',
+      '/api/v1/assessments/assessment-1/finalize',
+    ]);
+    expect(fetchMock.mock.calls.every(call => (call[1] as RequestInit).headers &&
+      ((call[1] as RequestInit).headers as Record<string, string>).Authorization === 'Bearer token')).toBe(true);
+    expect((fetchMock.mock.calls[3][1] as RequestInit).method).toBe('PUT');
+    expect((fetchMock.mock.calls[4][1] as RequestInit).method).toBe('POST');
   });
 });

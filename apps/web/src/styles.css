@@ -348,3 +348,27 @@ button:disabled { opacity: .6; cursor: not-allowed; }
 .import-results { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--border-default); }
 .import-results p { margin: 0; color: var(--text-secondary); font-size: 13px; }
 @media (max-width: 760px) { .import-toolbar { grid-template-columns: 1fr; } }
+
+/* Marks workspace */
+.marks-layout { align-items: start; }
+.marks-roster-card { min-width: 0; }
+.section-card-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-bottom: 16px; }
+.section-card-heading h2 { margin: 0 0 6px; }
+.section-card-heading p { margin: 0; }
+.marks-table-wrap { width: 100%; overflow-x: auto; border: 1px solid var(--border-default); border-radius: var(--radius-sm); }
+.marks-table { width: 100%; min-width: 700px; border-collapse: collapse; }
+.marks-table th, .marks-table td { padding: 10px 12px; border-bottom: 1px solid var(--border-default); text-align: left; font-size: 13px; }
+.marks-table th { position: sticky; top: 0; color: var(--text-secondary); background: var(--surface-subtle); font-size: 12px; font-weight: 700; }
+.marks-table tr:last-child td { border-bottom: 0; }
+.marks-table input { width: 100%; min-width: 100px; height: 38px; padding: 7px 9px; border: 1px solid var(--border-default); border-radius: var(--radius-sm); color: var(--text-primary); background: var(--surface-card); font: inherit; }
+.marks-table input:focus { outline: 2px solid var(--brand-primary-tint); border-color: var(--brand-primary); }
+.marks-table input:disabled { opacity: .7; background: var(--surface-subtle); }
+.correction-history { margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--border-default); }
+.correction-history h3 { margin: 0 0 12px; font-size: 15px; }
+.correction-history p { margin: 8px 0; color: var(--text-secondary); font-size: 12px; line-height: 1.6; }
+.filter-summary { display: flex; flex-direction: column; justify-content: center; gap: 5px; min-width: 0; color: var(--text-primary); font-size: 13px; font-weight: 700; }
+.filter-summary small { color: var(--text-muted); font-size: 12px; font-weight: 500; }
+@media (max-width: 760px) {
+  .marks-layout { grid-template-columns: minmax(0, 1fr); }
+  .section-card-heading { flex-direction: column; }
+}

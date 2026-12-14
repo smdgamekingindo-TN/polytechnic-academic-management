@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import type { UserRole } from '../api';
 
-export type WorkspaceView = 'home' | 'setup' | 'timetable' | 'attendance' | 'reports';
+export type WorkspaceView = 'home' | 'setup' | 'timetable' | 'attendance' | 'reports' | 'marks';
 
 type NavItem = {
   id: WorkspaceView;
@@ -16,6 +16,7 @@ const NAV_ITEMS: NavItem[] = [
   { id: 'attendance', label: 'Attendance', shortLabel: 'AT', roles: ['ADMIN', 'HOD', 'TEACHER'] },
   { id: 'setup', label: 'College setup', shortLabel: 'CS', roles: ['ADMIN', 'HOD'] },
   { id: 'reports', label: 'Reports', shortLabel: 'RP', roles: ['ADMIN', 'HOD', 'TEACHER'] },
+  { id: 'marks', label: 'Marks', shortLabel: 'MK', roles: ['ADMIN', 'HOD', 'TEACHER'] },
 ];
 
 type Props = {
@@ -110,7 +111,6 @@ export function AppShell({
           {(userRole === 'ADMIN' || userRole === 'HOD') && !collapsed && (
             <div className="sidebar-planned" aria-label="Upcoming modules">
               <p className="sidebar-group-label">PLANNED MODULES</p>
-              <span className="sidebar-planned-item">Marks & exams · Soon</span>
               <span className="sidebar-planned-item">Question papers · Soon</span>
             </div>
           )}
