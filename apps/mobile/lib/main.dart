@@ -18,6 +18,7 @@ import 'pams_api.dart';
 import 'pams_shell.dart';
 import 'pams_theme.dart';
 import 'session_controller.dart';
+import 'timetable_screen.dart';
 
 export 'pams_api.dart';
 
@@ -213,6 +214,17 @@ class _PamsHomePageState extends State<PamsHomePage> {
         icon: Icons.grade_outlined,
         selectedIcon: Icons.grade,
         builder: (_) => MarksHomeScreen(
+          api: _api,
+          sessionController: _sessionController,
+          user: _user!,
+        ),
+      ),
+      WorkspaceDestination(
+        id: 'timetable',
+        label: 'Timetable',
+        icon: Icons.calendar_view_week_outlined,
+        selectedIcon: Icons.calendar_view_week,
+        builder: (_) => TimetableScreen(
           api: _api,
           sessionController: _sessionController,
           user: _user!,

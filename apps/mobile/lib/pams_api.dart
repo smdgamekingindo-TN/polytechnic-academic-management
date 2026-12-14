@@ -687,6 +687,206 @@ class PamsApi {
         token: token,
       ))['report'] as Map<String, dynamic>;
 
+  // Timetable Configuration & Scheduling
+  Future<List<Map<String, dynamic>>> listScheduleDays(String token) async =>
+      _items(await _request('/schedule-days', token: token), 'scheduleDays');
+
+  Future<Map<String, dynamic>> createScheduleDay(
+    String token, {
+    required int dayOfWeek,
+    bool isWorking = true,
+  }) async =>
+      (await _request('/schedule-days',
+          token: token,
+          method: 'POST',
+          body: {'dayOfWeek': dayOfWeek, 'isWorking': isWorking}))['scheduleDay']
+          as Map<String, dynamic>;
+
+  Future<void> deleteScheduleDay(String token, String dayId) async {
+    await _request('/schedule-days/${Uri.encodeComponent(dayId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<List<Map<String, dynamic>>> listPeriodSlots(String token) async =>
+      _items(await _request('/period-slots', token: token), 'periodSlots');
+
+  Future<Map<String, dynamic>> createPeriodSlot(
+    String token, {
+    required int sequence,
+    required String label,
+    required int startsAtMinute,
+    required int endsAtMinute,
+    String type = 'PERIOD',
+  }) async =>
+      (await _request('/period-slots',
+          token: token,
+          method: 'POST',
+          body: {
+            'sequence': sequence,
+            'label': label,
+            'startsAtMinute': startsAtMinute,
+            'endsAtMinute': endsAtMinute,
+            'type': type,
+          }))['periodSlot'] as Map<String, dynamic>;
+
+  Future<void> deletePeriodSlot(String token, String slotId) async {
+    await _request('/period-slots/${Uri.encodeComponent(slotId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<Map<String, dynamic>?> getTimetableRequirement(
+    String token,
+    String assignmentId,
+  ) async {
+    final res = await _request(
+      '/teaching-assignments/${Uri.encodeComponent(assignmentId)}/timetable-requirement',
+      token: token,
+    );
+    return res['requirement'] as Map<String, dynamic>?;
+  }
+
+  Future<Map<String, dynamic>> saveTimetableRequirement(
+    String token,
+    String assignmentId, {
+    required int theoryPeriodsPerWeek,
+    required int practicalPeriodsPerWeek,
+    required int practicalSessionLength,
+    String? requiredLabId,
+  }) async =>
+      (await _request(
+        '/teaching-assignments/${Uri.encodeComponent(assignmentId)}/timetable-requirement',
+        token: token,
+        method: 'PUT',
+        body: {
+          'theoryPeriodsPerWeek': theoryPeriodsPerWeek,
+          'practicalPeriodsPerWeek': practicalPeriodsPerWeek,
+          'practicalSessionLength': practicalSessionLength,
+          if (requiredLabId != null && requiredLabId.isNotEmpty)
+            'requiredLabId': requiredLabId,
+        },
+      ))['requirement'] as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> listUnavailability(String token) async =>
+      _items(
+          await _request('/timetable/unavailability', token: token), 'records');
+
+  Future<Map<String, dynamic>> createUnavailability(
+    String token, {
+    required String resourceType,
+    required String resourceId,
+    required int dayOfWeek,
+    required int startsAtMinute,
+    required int endsAtMinute,
+    String? reason,
+  }) async =>
+      (await _request('/timetable/unavailability',
+          token: token,
+          method: 'POST',
+          body: {
+            'resourceType': resourceType,
+            'resourceId': resourceId,
+            'dayOfWeek': dayOfWeek,
+            'startsAtMinute': startsAtMinute,
+            'endsAtMinute': endsAtMinute,
+            if (reason != null && reason.isNotEmpty) 'reason': reason,
+          }))['record'] as Map<String, dynamic>;
+
+  Future<void> deleteUnavailability(String token, String id) async {
+    await _request('/timetable/unavailability/${Uri.encodeComponent(id)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<List<Map<String, dynamic>>> listSectionTimetables(
+    String token,
+    String sectionId,
+  ) async =>
+      _items(
+        await _request(
+          '/sections/${Uri.encodeComponent(sectionId)}/timetables',
+          token: token,
+        ),
+        'timetables',
+      );
+
+  Future<Map<String, dynamic>> createTimetableVersion(
+    String token,
+    String sectionId, {
+    String? name,
+  }) async =>
+      (await _request(
+        '/sections/${Uri.encodeComponent(sectionId)}/timetables',
+        token: token,
+        method: 'POST',
+        body: {if (name != null && name.isNotEmpty) 'name': name},
+      ))['timetable'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> getTimetable(
+    String token,
+    String timetableId,
+  ) async =>
+      (await _request('/timetables/${Uri.encodeComponent(timetableId)}',
+          token: token))['timetable'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> generateTimetable(
+    String token,
+    String timetableId,
+  ) =>
+      _request('/timetables/${Uri.encodeComponent(timetableId)}/generate',
+          token: token, method: 'POST');
+
+  Future<Map<String, dynamic>> validateTimetable(
+    String token,
+    String timetableId,
+  ) =>
+      _request('/timetables/${Uri.encodeComponent(timetableId)}/validation',
+          token: token);
+
+  Future<Map<String, dynamic>> transitionTimetable(
+    String token,
+    String timetableId,
+    String action,
+  ) async =>
+      (await _request(
+        '/timetables/${Uri.encodeComponent(timetableId)}/transitions',
+        token: token,
+        method: 'POST',
+        body: {'action': action},
+      ))['timetable'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createTimetableEntry(
+    String token,
+    String timetableId, {
+    required int dayOfWeek,
+    required String periodSlotId,
+    required String teachingAssignmentId,
+    required String roomId,
+    required String sessionType,
+  }) async =>
+      (await _request(
+        '/timetables/${Uri.encodeComponent(timetableId)}/entries',
+        token: token,
+        method: 'POST',
+        body: {
+          'dayOfWeek': dayOfWeek,
+          'periodSlotId': periodSlotId,
+          'teachingAssignmentId': teachingAssignmentId,
+          'roomId': roomId,
+          'sessionType': sessionType,
+        },
+      ))['entry'] as Map<String, dynamic>;
+
+  Future<void> deleteTimetableEntry(
+    String token,
+    String timetableId,
+    String entryId,
+  ) async {
+    await _request(
+      '/timetables/${Uri.encodeComponent(timetableId)}/entries/${Uri.encodeComponent(entryId)}',
+      token: token,
+      method: 'DELETE',
+    );
+  }
+
   static List<Map<String, dynamic>> _items(
     Map<String, dynamic> response,
     String key,
