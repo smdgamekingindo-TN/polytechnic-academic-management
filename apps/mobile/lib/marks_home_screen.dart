@@ -1,4 +1,7 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+// The existing app currently uses Flutter's stable Material widgets.
+// ignore_for_file: curly_braces_in_flow_control_structures
 import 'package:uuid/uuid.dart';
 
 import 'marks_draft_store.dart';
@@ -52,13 +55,6 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
   Map<String, dynamic>? get _selectedAssignment {
     for (final item in _assignments) {
       if (item['id'] == _assignmentId) return item;
-    }
-    return null;
-  }
-
-  Map<String, dynamic>? get _selectedAssessment {
-    for (final item in _assessments) {
-      if (item['id'] == _assessmentId) return item;
     }
     return null;
   }
