@@ -686,12 +686,38 @@ class _AttendanceHomeState extends State<AttendanceHome> {
       sessions = await widget.sessionController.runAuthenticated(
         (token) => widget.api.sessions(token, sectionId),
       );
-    } catch (_) {
-      if (mounted) {
-        setState(() => _rosterNotice = [
-          _rosterNotice,
-          'Saved registers are unavailable offline.',
-        ].whereType<String>().join(' '));
+      try {
+        await _draftStore.cacheSessions(
+          userId: userId,
+          sectionId: sectionId,
+          sessions: sessions,
+        );
+      } catch (_) {
+        // A cache write failure must not discard the fresh online result.
+      }
+    } catch (error) {
+      if (error is ApiException && error.statusCode < 500) {
+        if (mounted) setState(() => _error = _message(error));
+      } else {
+        final cached = await _draftStore.cachedSessions(
+          userId: userId,
+          sectionId: sectionId,
+        );
+        if (cached != null) {
+          sessions = (cached['items'] as List).cast<Map<String, dynamic>>();
+          final cachedAt = DateTime.parse(cached['cachedAt'] as String).toLocal();
+          if (mounted) {
+            setState(() => _rosterNotice = [
+              _rosterNotice,
+              'Offline session history · last refreshed ${_formatCacheTime(cachedAt)}.',
+            ].whereType<String>().join(' '));
+          }
+        } else if (mounted) {
+          setState(() => _rosterNotice = [
+            _rosterNotice,
+            'Saved registers are unavailable offline.',
+          ].whereType<String>().join(' '));
+        }
       }
     }
     if (!mounted) return;

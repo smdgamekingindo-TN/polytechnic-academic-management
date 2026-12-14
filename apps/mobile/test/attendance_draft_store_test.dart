@@ -143,6 +143,22 @@ void main() {
     await oldDatabase.close();
 
     expect(await store.cachedAssignments('teacher-1'), isNull);
+    await store.cacheSessions(
+      userId: 'teacher-1',
+      sectionId: 'section-1',
+      sessions: const [
+        {'id': 'session-1', 'attendanceDate': '2026-12-14'},
+      ],
+    );
+    expect(
+      (await store.cachedSessions(
+        userId: 'teacher-1',
+        sectionId: 'section-1',
+      ))!['items'],
+      const [
+        {'id': 'session-1', 'attendanceDate': '2026-12-14'},
+      ],
+    );
     await store.cacheRoster(
       userId: 'teacher-1',
       assignmentId: 'assignment-1',
@@ -459,4 +475,59 @@ void main() {
       'pending',
     );
   });
+  test('caches session history separately by teacher and section', () async {
+    final sessions = [
+      {
+        'id': 'session-1',
+        'attendanceDate': '2026-12-14',
+        'teachingAssignment': {'id': 'assignment-1'},
+      },
+    ];
+    await store.cacheSessions(
+      userId: 'teacher-1',
+      sectionId: 'section-1',
+      sessions: sessions,
+    );
+
+    final cached = await store.cachedSessions(
+      userId: 'teacher-1',
+      sectionId: 'section-1',
+    );
+    expect(cached!['items'], sessions);
+    expect(cached['cachedAt'], isA<String>());
+    expect(
+      await store.cachedSessions(
+        userId: 'teacher-2',
+        sectionId: 'section-1',
+      ),
+      isNull,
+    );
+    expect(
+      await store.cachedSessions(
+        userId: 'teacher-1',
+        sectionId: 'section-2',
+      ),
+      isNull,
+    );
+  });
+
+  test('refreshes cached session history without duplicating it', () async {
+    await store.cacheSessions(
+      userId: 'teacher-1',
+      sectionId: 'section-1',
+      sessions: const [{'id': 'old-session'}],
+    );
+    await store.cacheSessions(
+      userId: 'teacher-1',
+      sectionId: 'section-1',
+      sessions: const [{'id': 'new-session'}],
+    );
+
+    final cached = await store.cachedSessions(
+      userId: 'teacher-1',
+      sectionId: 'section-1',
+    );
+    expect(cached!['items'], const [{'id': 'new-session'}]);
+  });
+
 }

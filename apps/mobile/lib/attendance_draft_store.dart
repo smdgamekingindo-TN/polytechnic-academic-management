@@ -27,7 +27,7 @@ class AttendanceDraftStore {
     final db = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 3,
+        version: 4,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE attendance_drafts (
@@ -49,6 +49,7 @@ class AttendanceDraftStore {
           );
           await _createOfflineCacheTables(db);
           await _createOutboxTable(db);
+          await _createAttendanceSessionCacheTable(db);
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -56,6 +57,9 @@ class AttendanceDraftStore {
           }
           if (oldVersion < 3) {
             await _createOutboxTable(db);
+          }
+          if (oldVersion < 4) {
+            await _createAttendanceSessionCacheTable(db);
           }
         },
       ),
@@ -366,6 +370,57 @@ class AttendanceDraftStore {
       'CREATE INDEX student_roster_cache_user '
       'ON student_roster_cache(user_id)',
     );
+  }
+
+  Future<void> _createAttendanceSessionCacheTable(DatabaseExecutor db) async {
+    await db.execute('''
+      CREATE TABLE attendance_session_cache (
+        user_id TEXT NOT NULL,
+        section_id TEXT NOT NULL,
+        sessions_json TEXT NOT NULL,
+        cached_at TEXT NOT NULL,
+        PRIMARY KEY(user_id, section_id)
+      )
+    ''');
+  }
+
+  /// Caches only attendance sessions returned by the authenticated API.
+  /// The cache is scoped by teacher and section to prevent cross-account leaks.
+  Future<void> cacheSessions({
+    required String userId,
+    required String sectionId,
+    required List<Map<String, dynamic>> sessions,
+  }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await (await database).insert(
+      'attendance_session_cache',
+      {
+        'user_id': userId,
+        'section_id': sectionId,
+        'sessions_json': jsonEncode(sessions),
+        'cached_at': now,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  Future<Map<String, dynamic>?> cachedSessions({
+    required String userId,
+    required String sectionId,
+  }) async {
+    final rows = await (await database).query(
+      'attendance_session_cache',
+      where: 'user_id = ? AND section_id = ?',
+      whereArgs: [userId, sectionId],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    final row = rows.single;
+    return {
+      'items': (jsonDecode(row['sessions_json']! as String) as List)
+          .cast<Map<String, dynamic>>(),
+      'cachedAt': row['cached_at'] as String,
+    };
   }
 
   /// Stores only assignments returned by the authenticated assignments API.
