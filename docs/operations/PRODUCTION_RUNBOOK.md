@@ -4,8 +4,8 @@
 - Never commit `.env` files, database credentials, JWT secrets, or Gemini API keys to source control.
 - Configure production environment variables in the hosting provider's secret manager (see `services/api/.env.example`):
   - `DATABASE_URL` (PostgreSQL 16+ with TLS `?sslmode=require`)
-  - `JWT_ACCESS_SECRET` and `JWT_REFRESH_SECRET` (distinct 256-bit random secrets)
-  - `GEMINI_ENCRYPTION_KEY` (32-byte key used to encrypt college Gemini API keys at rest)
+  - `AUTH_ACCESS_TOKEN_SECRET` (random secret of at least 32 characters)
+  - `AI_SETTINGS_ENCRYPTION_KEY` (base64-encoded 32-byte key used to encrypt college Gemini API keys at rest)
   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET` (or `LOCAL_RESOURCE_STORAGE_DIR` on persistent volume)
 
 ## 2. Database Migration & Rollback
