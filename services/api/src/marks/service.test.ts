@@ -104,6 +104,18 @@ describe('saveMarks idempotency', () => {
     });
   });
 
+  it('returns a reviewable conflict when another request inserts the same student mark first', async () => {
+    prisma.markSubmission.findUnique
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null);
+    prisma.$transaction.mockRejectedValue(
+      Object.assign(new Error('unique assessment/student constraint'), { code: 'P2002' }),
+    );
+
+    await expect(saveMarks(input)).resolves.toEqual({ kind: 'CONCURRENT_CONFLICT' });
+    expect(prisma.markSubmission.findUnique).toHaveBeenCalledTimes(2);
+  });
+
   it('resolves a concurrent duplicate request after the unique key wins', async () => {
     const existing = {
       assessmentId: input.assessmentId,

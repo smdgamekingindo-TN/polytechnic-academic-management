@@ -94,6 +94,17 @@ describe('marks assessment routes', () => {
     expect(response.body.error.code).toBe('MARKS_IDEMPOTENCY_CONFLICT');
   });
 
+  it('returns a reload-and-review conflict for concurrent mark insertion', async () => {
+    service.saveMarks.mockResolvedValue({ kind: 'CONCURRENT_CONFLICT' });
+    const response = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
+      clientRequestId: '00000000-0000-4000-8000-000000000099',
+      entries: [{ studentId, marks: 18 }],
+    });
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('MARKS_CONCURRENT_CONFLICT');
+    expect(response.body.error.message).toContain('Reload the assessment');
+  });
+
   it('rejects malformed idempotency keys', async () => {
     const response = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
       clientRequestId: 'not-a-uuid',
