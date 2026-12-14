@@ -8,6 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
 import 'attendance_draft_store.dart';
+import 'marks_home_screen.dart';
 import 'auth_session_store.dart';
 import 'pams_theme.dart';
 import 'session_controller.dart';
@@ -123,6 +124,54 @@ class PamsApi {
         token: token,
         method: 'PATCH',
         body: {'status': status, 'reason': reason});
+  }
+
+  Future<List<Map<String, dynamic>>> assessments(
+          String token, String assignmentId) async =>
+      _items(
+        await _request(
+          '/teaching-assignments/${Uri.encodeComponent(assignmentId)}/assessments',
+          token: token,
+        ),
+        'assessments',
+      );
+
+  Future<Map<String, dynamic>> assessment(String token, String assessmentId) async =>
+      (await _request('/assessments/${Uri.encodeComponent(assessmentId)}',
+          token: token))['assessment'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createAssessment(
+    String token,
+    String assignmentId, {
+    required String title,
+    required String category,
+    required double maxMarks,
+    String? assessmentDate,
+  }) async =>
+      (await _request(
+        '/teaching-assignments/${Uri.encodeComponent(assignmentId)}/assessments',
+        token: token,
+        method: 'POST',
+        body: {
+          'title': title,
+          'category': category,
+          'maxMarks': maxMarks,
+          if (assessmentDate != null && assessmentDate.isNotEmpty)
+            'assessmentDate': assessmentDate,
+        },
+      ))['assessment'] as Map<String, dynamic>;
+
+  Future<void> saveAssessmentMarks(
+    String token,
+    String assessmentId,
+    List<Map<String, dynamic>> entries,
+  ) async {
+    await _request(
+      '/assessments/${Uri.encodeComponent(assessmentId)}/marks',
+      token: token,
+      method: 'PUT',
+      body: {'entries': entries},
+    );
   }
 
   static List<Map<String, dynamic>> _items(
@@ -926,6 +975,19 @@ class _AttendanceHomeState extends State<AttendanceHome> {
     final present = _marks.values.where((v) => v == 'PRESENT').length;
     return Scaffold(
       appBar: AppBar(title: const Text('PAMS Attendance'), actions: [
+        IconButton(
+          tooltip: 'Marks workspace',
+          onPressed: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => MarksHomeScreen(
+                api: widget.api,
+                sessionController: widget.sessionController,
+                user: widget.user,
+              ),
+            ));
+          },
+          icon: const Icon(Icons.grade_outlined),
+        ),
         IconButton(
             tooltip: 'Sign out',
             onPressed: widget.onSignOut,

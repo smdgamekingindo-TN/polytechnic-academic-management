@@ -132,6 +132,7 @@ void main() {
     );
     final queued = await store.queuedForUser('teacher-1');
     expect(queued.single['idempotency_key'], 'request-1');
+    expect(queued.single['assessment_id'], 'assessment-1');
     expect(queued.single['entries'], const [
       {'studentId': 'student-1', 'marks': 18},
     ]);
@@ -160,9 +161,48 @@ void main() {
     );
     expect(await store.pendingCount('teacher-1'), 0);
     expect(await store.blockedCount('teacher-1'), 1);
+    expect((await store.blockedForUser('teacher-1')).single['assessment_id'], 'assessment-1');
     expect(await store.retryBlocked(draftId: 'draft-1', userId: 'teacher-2'), isFalse);
     expect(await store.retryBlocked(draftId: 'draft-1', userId: 'teacher-1'), isTrue);
     expect((await store.queuedForUser('teacher-1')).single['idempotency_key'], 'request-1');
+  });
+
+  test('discarding a blocked upload keeps the local draft editable', () async {
+    await store.saveDraft(
+      id: 'draft-1',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [{'studentId': 'student-1', 'marks': 18}],
+    );
+    await store.enqueueForSubmission(
+      draftId: 'draft-1',
+      userId: 'teacher-1',
+      idempotencyKey: 'request-1',
+    );
+    await store.startAttempt(draftId: 'draft-1', userId: 'teacher-1');
+    await store.recordFailure(
+      draftId: 'draft-1',
+      userId: 'teacher-1',
+      error: 'Assessment is finalized.',
+      blocked: true,
+    );
+
+    expect(await store.discardBlocked(draftId: 'draft-1', userId: 'teacher-2'), isFalse);
+    expect(await store.discardBlocked(draftId: 'draft-1', userId: 'teacher-1'), isTrue);
+    expect(await store.blockedCount('teacher-1'), 0);
+    expect((await store.draftsForUser('teacher-1')).single['status'], 'pending');
+
+    await store.saveDraft(
+      id: 'new-id',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [{'studentId': 'student-1', 'marks': 20}],
+    );
+    expect((await store.draftsForUser('teacher-1')).single['entries'], const [
+      {'studentId': 'student-1', 'marks': 20},
+    ]);
   });
 
   test('marks a draft synced only after acknowledgement and prevents edits', () async {
