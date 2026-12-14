@@ -427,7 +427,7 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
                 child: ListTile(
                   leading: const Icon(Icons.cloud_sync_outlined),
                   title: Text('Marks sync · $_queued queued · $_blocked blocked'),
-                  subtitle: const Text('Queued marks are saved locally and retried with the same stored request identity.'),
+                  subtitle: const Text('Queued marks are saved locally. Retrying sends the exact same saved entries.'),
                   trailing: _queued > 0
                       ? TextButton(
                           onPressed: _syncing ? null : _syncQueued,
@@ -630,22 +630,24 @@ class _MarkEntryTile extends StatelessWidget {
         children: [
           Text('$name · $pin', style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
-          TextField(
+          TextFormField(
+            key: ValueKey('mark-${student['id']}'),
+            initialValue: value,
             enabled: enabled,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: 'Marks',
               suffixText: previous == null ? null : 'Previous: $previous',
             ),
-            controller: TextEditingController(text: value),
             onChanged: onChanged,
           ),
           if (changed) ...[
             const SizedBox(height: 6),
-            TextField(
+            TextFormField(
+              key: ValueKey('reason-${student['id']}'),
+              initialValue: reason,
               enabled: enabled,
               decoration: const InputDecoration(labelText: 'Correction reason (required)'),
-              controller: TextEditingController(text: reason),
               onChanged: onReasonChanged,
             ),
           ],
