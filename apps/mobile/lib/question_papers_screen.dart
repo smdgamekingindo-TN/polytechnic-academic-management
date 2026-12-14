@@ -210,13 +210,17 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                         child: DropdownButtonFormField<String>(
                           key: ValueKey('qp_curr_$_selectedCurriculumId'),
                           initialValue: _selectedCurriculumId,
+                          isExpanded: true,
                           decoration:
                               const InputDecoration(labelText: 'Curriculum'),
                           items: [
                             for (final c in _curriculums)
                               DropdownMenuItem(
                                 value: c['id'] as String,
-                                child: Text('${c['code']} — ${c['name']}'),
+                                child: Text(
+                                  '${c['code']} — ${c['name']}',
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                           ],
                           onChanged: (v) async {
@@ -233,6 +237,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                         child: DropdownButtonFormField<String>(
                           key: ValueKey('qp_subj_$_selectedSubjectId'),
                           initialValue: _selectedSubjectId,
+                          isExpanded: true,
                           decoration:
                               const InputDecoration(labelText: 'Subject'),
                           items: [
@@ -241,6 +246,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                                 value: s['id'] as String,
                                 child: Text(
                                   'Sem ${s['semester']} • ${s['code']} ${s['name']}',
+                                  overflow: TextOverflow.ellipsis,
                                 ),
                               ),
                           ],

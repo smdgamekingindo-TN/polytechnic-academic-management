@@ -393,6 +393,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                       width: 200,
                       child: DropdownButtonFormField<String?>(
                         initialValue: _filterType,
+                        isExpanded: true,
                         decoration: const InputDecoration(labelText: 'Type'),
                         items: [
                           const DropdownMenuItem<String?>(
@@ -410,6 +411,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                       width: 160,
                       child: DropdownButtonFormField<int?>(
                         initialValue: _filterSemester,
+                        isExpanded: true,
                         decoration:
                             const InputDecoration(labelText: 'Semester'),
                         items: [

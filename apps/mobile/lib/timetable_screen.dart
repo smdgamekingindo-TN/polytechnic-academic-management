@@ -29,11 +29,13 @@ class TimetableScreen extends StatefulWidget {
     required this.api,
     required this.sessionController,
     required this.user,
+    this.cacheStore,
   });
 
   final PamsApi api;
   final SessionController sessionController;
   final Map<String, dynamic> user;
+  final OfflineCacheStore? cacheStore;
 
   @override
   State<TimetableScreen> createState() => _TimetableScreenState();
@@ -42,7 +44,8 @@ class TimetableScreen extends StatefulWidget {
 class _TimetableScreenState extends State<TimetableScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 3, vsync: this);
-  final _cache = OfflineCacheStore();
+  late final OfflineCacheStore _cache =
+      widget.cacheStore ?? OfflineCacheStore();
 
   bool _loading = true;
   bool _busy = false;
@@ -191,6 +194,12 @@ class _TimetableScreenState extends State<TimetableScreen>
               .cast<Map<String, dynamic>>();
           _versions = (payload['versions'] as List<dynamic>)
               .cast<Map<String, dynamic>>();
+          _selectedBranchId ??=
+              _branches.isNotEmpty ? _branches.first['id'] as String? : null;
+          _selectedSectionId ??=
+              _sections.isNotEmpty ? _sections.first['id'] as String? : null;
+          _selectedVersionId ??=
+              _versions.isNotEmpty ? _versions.first['id'] as String? : null;
           _activeTimetable = payload['detail'] == null
               ? null
               : Map<String, dynamic>.from(payload['detail'] as Map);
@@ -431,12 +440,16 @@ class _TimetableScreenState extends State<TimetableScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('tt_branch_$_selectedBranchId'),
                 initialValue: _selectedBranchId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Branch'),
                 items: [
                   for (final b in _branches)
                     DropdownMenuItem(
                       value: b['id'] as String,
-                      child: Text('${b['code']} — ${b['name']}'),
+                      child: Text(
+                        '${b['code']} — ${b['name']}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                 ],
                 onChanged: (v) async {
@@ -452,12 +465,16 @@ class _TimetableScreenState extends State<TimetableScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('tt_section_$_selectedSectionId'),
                 initialValue: _selectedSectionId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [
                   for (final s in _sections)
                     DropdownMenuItem(
                       value: s['id'] as String,
-                      child: Text('Year ${s['yearOfStudy']} • ${s['name']}'),
+                      child: Text(
+                        'Year ${s['yearOfStudy']} • ${s['name']}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                 ],
                 onChanged: (v) async {
@@ -472,6 +489,7 @@ class _TimetableScreenState extends State<TimetableScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('tt_version_$_selectedVersionId'),
                 initialValue: _selectedVersionId,
+                isExpanded: true,
                 decoration:
                     const InputDecoration(labelText: 'Timetable Version'),
                 items: [

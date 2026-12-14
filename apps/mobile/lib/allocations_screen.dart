@@ -13,11 +13,13 @@ class AllocationsScreen extends StatefulWidget {
     required this.api,
     required this.sessionController,
     required this.user,
+    this.cacheStore,
   });
 
   final PamsApi api;
   final SessionController sessionController;
   final Map<String, dynamic> user;
+  final OfflineCacheStore? cacheStore;
 
   @override
   State<AllocationsScreen> createState() => _AllocationsScreenState();
@@ -26,7 +28,8 @@ class AllocationsScreen extends StatefulWidget {
 class _AllocationsScreenState extends State<AllocationsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this);
-  final _cache = OfflineCacheStore();
+  late final OfflineCacheStore _cache =
+      widget.cacheStore ?? OfflineCacheStore();
 
   bool _loading = true;
   bool _showingCached = false;
@@ -248,12 +251,16 @@ class _AllocationsScreenState extends State<AllocationsScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('alloc_branch_$_selectedBranchId'),
                 initialValue: _selectedBranchId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Branch'),
                 items: [
                   for (final b in _branches)
                     DropdownMenuItem(
                       value: b['id'] as String,
-                      child: Text('${b['code']} — ${b['name']}'),
+                      child: Text(
+                        '${b['code']} — ${b['name']}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                 ],
                 onChanged: (v) async {
@@ -268,12 +275,16 @@ class _AllocationsScreenState extends State<AllocationsScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('alloc_section_$_selectedSectionId'),
                 initialValue: _selectedSectionId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [
                   for (final s in _sections)
                     DropdownMenuItem(
                       value: s['id'] as String,
-                      child: Text('Year ${s['yearOfStudy']} • ${s['name']}'),
+                      child: Text(
+                        'Year ${s['yearOfStudy']} • ${s['name']}',
+                        overflow: TextOverflow.ellipsis,
+                      ),
                     ),
                 ],
                 onChanged: (v) async {
