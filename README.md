@@ -1,6 +1,6 @@
 # Polytechnic Academic Management System (PAMS)
 
-PAMS is a dual-client academic management system for a polytechnic college. It provides an Android application for teacher classroom workflows and a web workspace for Admin/HOD management, backed by one shared API and central database.
+PAMS is a dual-client academic management system for a polytechnic college. It provides an Android application and a Windows/Linux desktop application built from one shared Flutter codebase, backed by one shared API and central database. There is no web dashboard in the agreed product direction.
 
 > **Status:** Platform foundations are in progress. The repository contains Flutter and React client shells plus an Express API with authentication, PostgreSQL/Prisma persistence, college and academic-structure management, student/teacher/subject management, teaching assignments, and timetable input configuration APIs. Offline synchronization and the core academic modules are still in progress.
 
@@ -19,13 +19,13 @@ The core product includes:
 Initial roles are Admin, HOD and Teacher. Student login is not part of the initial scope.
 
 ## Architecture
-- **Android:** Flutter + Dart; teacher-focused workflows and offline-first academic tools. Saved calculators and generators must run without internet.
-- **Web:** React + TypeScript; Admin/HOD management, timetable administration and reports.
+- **Android + PC desktop:** Flutter + Dart; the same features and options on Android, Windows and Linux. Local SQLite powers offline-capable academic tools.
+- **PC builds:** Flutter Desktop targets Windows and Linux using the same Dart application code.
 - **API:** Node.js + TypeScript + Express modular monolith.
 - **Database:** PostgreSQL with Prisma.
-- **Android local storage:** SQLite; Drift is proposed for typed persistence.
+- **Local storage:** SQLite; `sqflite_common_ffi` provides desktop SQLite support.
 - **Synchronization:** durable operations, idempotency, retry and conflict review.
-- **Hosting:** public internet hosting selected. The web app requires internet; Android retains approved classroom work offline and syncs later.
+- **Hosting:** public internet hosting selected. Both clients retain supported academic work locally and synchronize later.
 - **CI:** GitHub Actions validates the Flutter Android app, API and web client; successful mobile builds publish a debug APK artifact.
 
 ## API quick start
