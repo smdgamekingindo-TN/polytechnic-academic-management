@@ -13,11 +13,13 @@ class ReportsScreen extends StatefulWidget {
     required this.api,
     required this.sessionController,
     required this.user,
+    this.cacheStore,
   });
 
   final PamsApi api;
   final SessionController sessionController;
   final Map<String, dynamic> user;
+  final OfflineCacheStore? cacheStore;
 
   @override
   State<ReportsScreen> createState() => _ReportsScreenState();
@@ -26,7 +28,8 @@ class ReportsScreen extends StatefulWidget {
 class _ReportsScreenState extends State<ReportsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 5, vsync: this);
-  final _cache = OfflineCacheStore();
+  late final OfflineCacheStore _cache =
+      widget.cacheStore ?? OfflineCacheStore();
 
   bool _loading = true;
   bool _showingCached = false;
@@ -359,12 +362,16 @@ class _ReportsScreenState extends State<ReportsScreen>
           child: DropdownButtonFormField<String>(
             key: ValueKey('reports_branch_$_selectedBranchId'),
             initialValue: _selectedBranchId,
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Branch'),
             items: [
               for (final b in _branches)
                 DropdownMenuItem(
                   value: b['id'] as String,
-                  child: Text('${b['code']} — ${b['name']}'),
+                  child: Text(
+                    '${b['code']} — ${b['name']}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
             ],
             onChanged: (v) async {
@@ -381,12 +388,16 @@ class _ReportsScreenState extends State<ReportsScreen>
           child: DropdownButtonFormField<String>(
             key: ValueKey('reports_section_$_selectedSectionId'),
             initialValue: _selectedSectionId,
+            isExpanded: true,
             decoration: const InputDecoration(labelText: 'Section'),
             items: [
               for (final s in _sections)
                 DropdownMenuItem(
                   value: s['id'] as String,
-                  child: Text('Year ${s['yearOfStudy']} • ${s['name']}'),
+                  child: Text(
+                    'Year ${s['yearOfStudy']} • ${s['name']}',
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
             ],
             onChanged: (v) async {
@@ -493,6 +504,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('reports_assignment_$_selectedAssignmentId'),
                 initialValue: _selectedAssignmentId,
+                isExpanded: true,
                 decoration:
                     const InputDecoration(labelText: 'Subject Assignment'),
                 items: [
@@ -618,6 +630,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('reports_student_$_selectedStudentId'),
                 initialValue: _selectedStudentId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Student'),
                 items: [
                   for (final s in _students)
@@ -803,6 +816,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('reports_year_$_selectedYearId'),
                 initialValue: _selectedYearId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Academic Year'),
                 items: [
                   for (final y in _academicYears)
@@ -823,6 +837,7 @@ class _ReportsScreenState extends State<ReportsScreen>
               child: DropdownButtonFormField<String>(
                 key: ValueKey('reports_semester_$_selectedSemesterId'),
                 initialValue: _selectedSemesterId,
+                isExpanded: true,
                 decoration: const InputDecoration(labelText: 'Semester'),
                 items: [
                   for (final s in _semesters)
