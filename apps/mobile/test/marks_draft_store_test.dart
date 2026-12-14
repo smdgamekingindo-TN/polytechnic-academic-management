@@ -280,4 +280,50 @@ void main() {
       throwsStateError,
     );
   });
+
+  test('recovers an interrupted marks submission after reopening the local database', () async {
+    await store.saveDraft(
+      id: 'draft-restart-1',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-restart-1',
+      maxMarks: 25,
+      entries: const [
+        {'studentId': 'student-1', 'marks': 18},
+        {'studentId': 'student-2', 'marks': 0},
+      ],
+    );
+    await store.enqueueForSubmission(
+      draftId: 'draft-restart-1',
+      userId: 'teacher-1',
+      idempotencyKey: 'stable-marks-request-after-restart',
+    );
+
+    // The request may reach the server even if the app closes before it
+    // receives the response. Keep the queued identity and payload durable.
+    await store.startAttempt(draftId: 'draft-restart-1', userId: 'teacher-1');
+    await store.close();
+    store = MarksDraftStore(
+      factory: databaseFactoryFfi,
+      databasePath: p.join(tempDirectory.path, 'marks-test.db'),
+    );
+
+    final recovered = await store.queuedForUser('teacher-1');
+    expect(recovered, hasLength(1));
+    expect(recovered.single['idempotency_key'],
+        'stable-marks-request-after-restart');
+    expect(recovered.single['attempt_count'], 1);
+    expect(recovered.single['assessment_id'], 'assessment-restart-1');
+    expect(recovered.single['entries'], const [
+      {'studentId': 'student-1', 'marks': 18},
+      {'studentId': 'student-2', 'marks': 0},
+    ]);
+
+    await store.startAttempt(draftId: 'draft-restart-1', userId: 'teacher-1');
+    final retried = await store.queuedForUser('teacher-1');
+    expect(retried.single['idempotency_key'],
+        'stable-marks-request-after-restart');
+    expect(retried.single['attempt_count'], 2);
+    expect(retried.single['entries'], recovered.single['entries']);
+  });
+
 }
