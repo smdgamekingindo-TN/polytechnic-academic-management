@@ -392,6 +392,34 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
     }
   }
 
+  Future<void> _discardBlocked(String draftId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Remove rejected submission?'),
+        content: const Text(
+          'The failed upload will be removed. Your local marks draft will remain available for editing and a new submission.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final changed = await _store.discardBlocked(draftId: draftId, userId: _userId);
+    if (changed) {
+      await _refreshOutbox();
+      if (mounted) setState(() => _notice = 'Rejected submission removed. The local marks draft is retained for editing.');
+    }
+  }
+
   static String _message(Object error) =>
       error.toString().replaceFirst('Exception: ', '');
 
@@ -441,9 +469,18 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
                 child: ListTile(
                   title: Text('Submission needs attention · ${item['assessment_id']}'),
                   subtitle: Text(item['last_error'] as String? ?? 'The server rejected this submission.'),
-                  trailing: TextButton(
-                    onPressed: _syncing ? null : () => _retryBlocked(item['draft_id'] as String),
-                    child: const Text('Retry'),
+                  trailing: Wrap(
+                    spacing: 4,
+                    children: [
+                      TextButton(
+                        onPressed: _syncing ? null : () => _retryBlocked(item['draft_id'] as String),
+                        child: const Text('Retry'),
+                      ),
+                      TextButton(
+                        onPressed: _syncing ? null : () => _discardBlocked(item['draft_id'] as String),
+                        child: const Text('Remove'),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -546,6 +583,7 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
                         for (final student in _students)
                           _MarkEntryTile(
                             student: student,
+                            assessmentId: assessment['id'] as String,
                             value: _marks[student['id']] ?? '',
                             previous: existing[student['id'] as String],
                             reason: _reasons[student['id']] ?? '',
@@ -601,6 +639,7 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
 class _MarkEntryTile extends StatelessWidget {
   const _MarkEntryTile({
     required this.student,
+    required this.assessmentId,
     required this.value,
     required this.previous,
     required this.reason,
@@ -610,6 +649,7 @@ class _MarkEntryTile extends StatelessWidget {
   });
 
   final Map<String, dynamic> student;
+  final String assessmentId;
   final String value;
   final double? previous;
   final String reason;
@@ -631,7 +671,7 @@ class _MarkEntryTile extends StatelessWidget {
           Text('$name · $pin', style: const TextStyle(fontWeight: FontWeight.w600)),
           const SizedBox(height: 6),
           TextFormField(
-            key: ValueKey('mark-${student['id']}'),
+            key: ValueKey('mark-$assessmentId-${student['id']}'),
             initialValue: value,
             enabled: enabled,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -644,7 +684,7 @@ class _MarkEntryTile extends StatelessWidget {
           if (changed) ...[
             const SizedBox(height: 6),
             TextFormField(
-              key: ValueKey('reason-${student['id']}'),
+              key: ValueKey('reason-$assessmentId-${student['id']}'),
               initialValue: reason,
               enabled: enabled,
               decoration: const InputDecoration(labelText: 'Correction reason (required)'),
