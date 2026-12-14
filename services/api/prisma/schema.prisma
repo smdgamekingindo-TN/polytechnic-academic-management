@@ -44,6 +44,12 @@ enum AssessmentStatus {
   FINALIZED
 }
 
+enum ResourceStatus {
+  UPLOADING
+  READY
+  ARCHIVED
+}
+
 model College {
   id        String     @id @default(uuid()) @db.Uuid
   name      String
@@ -249,7 +255,6 @@ model User {
   attendanceCorrections AttendanceCorrection[]
   assessmentsCreated Assessment[]
   markCorrections MarkCorrection[]
-  uploadedResources AcademicResource[]
   uploadedResources AcademicResource[]
 
   @@index([collegeId, role])
