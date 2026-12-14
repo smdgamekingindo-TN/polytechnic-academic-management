@@ -62,14 +62,35 @@ describe('marks assessment routes', () => {
 
   it('saves draft marks for students in the authenticated assignment scope', async () => {
     service.saveMarks.mockResolvedValue({ kind: 'OK' });
+    const clientRequestId = '00000000-0000-4000-8000-000000000099';
     const response = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
+      clientRequestId,
       entries: [{ studentId, marks: 17.5 }],
     });
     expect(response.status).toBe(200);
     expect(response.body).toEqual({ saved: 1 });
     expect(service.saveMarks).toHaveBeenCalledWith(expect.objectContaining({
-      userId: '00000000-0000-4000-8000-000000000010', assessmentId, entries: [{ studentId, marks: 17.5 }],
+      userId: '00000000-0000-4000-8000-000000000010', assessmentId, clientRequestId, entries: [{ studentId, marks: 17.5 }],
     }));
+  });
+
+  it('returns a conflict when an idempotency key is reused for different marks', async () => {
+    service.saveMarks.mockResolvedValue({ kind: 'IDEMPOTENCY_CONFLICT' });
+    const response = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
+      clientRequestId: '00000000-0000-4000-8000-000000000099',
+      entries: [{ studentId, marks: 18 }],
+    });
+    expect(response.status).toBe(409);
+    expect(response.body.error.code).toBe('MARKS_IDEMPOTENCY_CONFLICT');
+  });
+
+  it('rejects malformed idempotency keys', async () => {
+    const response = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
+      clientRequestId: 'not-a-uuid',
+      entries: [{ studentId, marks: 18 }],
+    });
+    expect(response.status).toBe(400);
+    expect(service.saveMarks).not.toHaveBeenCalled();
   });
 
   it('rejects duplicate students and malformed mark entries at the request boundary', async () => {
