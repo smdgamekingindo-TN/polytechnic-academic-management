@@ -493,7 +493,7 @@ class AttendanceHome extends StatefulWidget {
   State<AttendanceHome> createState() => _AttendanceHomeState();
 }
 
-class _AttendanceHomeState extends State<AttendanceHome> {
+class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObserver {
   final _draftStore = AttendanceDraftStore();
   final _uuid = const Uuid();
   final _searchController = TextEditingController();
@@ -519,11 +519,20 @@ class _AttendanceHomeState extends State<AttendanceHome> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadAssignments();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_loading && !_syncingOutbox) {
+      _loadAssignments();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _searchController.dispose();
     super.dispose();
   }
