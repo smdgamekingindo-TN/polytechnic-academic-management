@@ -208,6 +208,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                       SizedBox(
                         width: 240,
                         child: DropdownButtonFormField<String>(
+                          key: ValueKey('qp_curr_$_selectedCurriculumId'),
                           initialValue: _selectedCurriculumId,
                           decoration:
                               const InputDecoration(labelText: 'Curriculum'),
@@ -230,6 +231,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                       SizedBox(
                         width: 280,
                         child: DropdownButtonFormField<String>(
+                          key: ValueKey('qp_subj_$_selectedSubjectId'),
                           initialValue: _selectedSubjectId,
                           decoration:
                               const InputDecoration(labelText: 'Subject'),

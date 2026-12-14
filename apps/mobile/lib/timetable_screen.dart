@@ -429,6 +429,7 @@ class _TimetableScreenState extends State<TimetableScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('tt_branch_$_selectedBranchId'),
                 initialValue: _selectedBranchId,
                 decoration: const InputDecoration(labelText: 'Branch'),
                 items: [
@@ -449,6 +450,7 @@ class _TimetableScreenState extends State<TimetableScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('tt_section_$_selectedSectionId'),
                 initialValue: _selectedSectionId,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [
@@ -468,6 +470,7 @@ class _TimetableScreenState extends State<TimetableScreen>
             SizedBox(
               width: 260,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('tt_version_$_selectedVersionId'),
                 initialValue: _selectedVersionId,
                 decoration:
                     const InputDecoration(labelText: 'Timetable Version'),
