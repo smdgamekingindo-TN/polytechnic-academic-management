@@ -23,7 +23,7 @@ class MarksHomeScreen extends StatefulWidget {
   State<MarksHomeScreen> createState() => _MarksHomeScreenState();
 }
 
-class _MarksHomeScreenState extends State<MarksHomeScreen> {
+class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingObserver {
   final _store = MarksDraftStore();
   final _uuid = const Uuid();
   final _titleController = TextEditingController();
@@ -60,11 +60,20 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _load();
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && !_loading && !_syncing) {
+      _load();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _titleController.dispose();
     _categoryController.dispose();
     _maxMarksController.dispose();
