@@ -74,6 +74,16 @@ describe('marks assessment routes', () => {
     }));
   });
 
+  it('acknowledges an exact retry without applying marks twice', async () => {
+    service.saveMarks.mockResolvedValue({ kind: 'REPLAYED' });
+    const response = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
+      clientRequestId: '00000000-0000-4000-8000-000000000099',
+      entries: [{ studentId, marks: 17.5 }],
+    });
+    expect(response.status).toBe(200);
+    expect(response.body).toEqual({ saved: 1, replayed: true });
+  });
+
   it('returns a conflict when an idempotency key is reused for different marks', async () => {
     service.saveMarks.mockResolvedValue({ kind: 'IDEMPOTENCY_CONFLICT' });
     const response = await request(app()).put(`/api/v1/assessments/${assessmentId}/marks`).send({
