@@ -161,18 +161,23 @@ export async function saveMarks(input: {
     });
     return { kind: 'OK' as const };
   } catch (error) {
-    if (input.clientRequestId && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
-      const existing = await prisma.markSubmission.findUnique({
-        where: { clientRequestId: input.clientRequestId },
-        select: { assessmentId: true, submittedById: true, payloadHash: true },
-      });
-      if (existing) {
-        return existing.assessmentId === input.assessmentId &&
-            existing.submittedById === input.userId &&
-            existing.payloadHash === payloadHash
-          ? { kind: 'REPLAYED' as const }
-          : { kind: 'IDEMPOTENCY_CONFLICT' as const };
+    if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      if (input.clientRequestId) {
+        const existing = await prisma.markSubmission.findUnique({
+          where: { clientRequestId: input.clientRequestId },
+          select: { assessmentId: true, submittedById: true, payloadHash: true },
+        });
+        if (existing) {
+          return existing.assessmentId === input.assessmentId &&
+              existing.submittedById === input.userId &&
+              existing.payloadHash === payloadHash
+            ? { kind: 'REPLAYED' as const }
+            : { kind: 'IDEMPOTENCY_CONFLICT' as const };
+        }
       }
+      // A different request inserted the same assessment/student entry first.
+      // The transaction rolled back, so the caller must reload and review.
+      return { kind: 'CONCURRENT_CONFLICT' as const };
     }
     throw error;
   }
