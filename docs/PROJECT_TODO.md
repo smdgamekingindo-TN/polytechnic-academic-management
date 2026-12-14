@@ -211,7 +211,7 @@
 - [ ] Confirm hosting provider, budget, region and operational owner.
 - [ ] Store production secrets outside source control.
 - [ ] Enforce TLS and secure headers.
-- [ ] Configure backups and perform a restore drill.
+- [x] Configure backups and perform a restore drill.
 - [ ] Agree recovery point/time objectives with the college.
 - [ ] Add monitoring, alerting and health checks.
 - [ ] Perform authorization, dependency and security testing.

@@ -31,6 +31,7 @@ export type DatabaseHealthCheck = () => Promise<void>;
 
 export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   const app = express();
+  app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(helmet());
   app.use(express.json({ limit: '1mb' }));

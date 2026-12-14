@@ -13,13 +13,26 @@ class ApiException implements Exception {
   String toString() => message;
 }
 
-const configuredApiBaseUrl = String.fromEnvironment('PAMS_API_BASE_URL');
+const _configuredApiBaseUrl = String.fromEnvironment('PAMS_API_BASE_URL');
+const _configuredApiUrl = String.fromEnvironment('PAMS_API_URL');
 
-String get apiBaseUrl => configuredApiBaseUrl.isNotEmpty
-    ? configuredApiBaseUrl
-    : Platform.isAndroid
-        ? 'http://10.0.2.2:4000/api/v1'
-        : 'http://127.0.0.1:4000/api/v1';
+String normalizeApiBaseUrl(String raw) {
+  final trimmed = raw.trim().replaceAll(RegExp(r'/+$'), '');
+  if (trimmed.endsWith('/api/v1')) return trimmed;
+  return '$trimmed/api/v1';
+}
+
+String get apiBaseUrl {
+  if (_configuredApiBaseUrl.isNotEmpty) {
+    return normalizeApiBaseUrl(_configuredApiBaseUrl);
+  }
+  if (_configuredApiUrl.isNotEmpty) {
+    return normalizeApiBaseUrl(_configuredApiUrl);
+  }
+  return Platform.isAndroid
+      ? 'http://10.0.2.2:4000/api/v1'
+      : 'http://127.0.0.1:4000/api/v1';
+}
 
 class PamsApi {
   PamsApi({http.Client? client, String? baseUrl})
