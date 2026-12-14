@@ -51,7 +51,8 @@ model College {
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
   branches      Branch[]
-  curriculums   Curriculum[]\n  resources     AcademicResource[]
+  curriculums   Curriculum[]
+  resources     AcademicResource[]
   academicYears AcademicYear[]
   students      Student[]
   teachers  Teacher[]
@@ -74,7 +75,8 @@ model Branch {
   sections  Section[]
   subjects  Subject[]
   curriculumLinks CurriculumBranch[]
-  curriculumSubjects CurriculumSubject[]\n  resources AcademicResource[]
+  curriculumSubjects CurriculumSubject[]
+  resources AcademicResource[]
   userAccess UserBranchAccess[]
   rooms     Room[]
 
@@ -246,7 +248,9 @@ model User {
   attendanceSessionsCreated AttendanceSession[] @relation("AttendanceSessionCreatedBy")
   attendanceCorrections AttendanceCorrection[]
   assessmentsCreated Assessment[]
-  markCorrections MarkCorrection[]\n  uploadedResources AcademicResource[]
+  markCorrections MarkCorrection[]
+  uploadedResources AcademicResource[]
+  uploadedResources AcademicResource[]
 
   @@index([collegeId, role])
   @@map("users")
@@ -544,7 +548,8 @@ model Curriculum {
   college     College             @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   batches     CurriculumBatch[]
   branches    CurriculumBranch[]
-  subjects    CurriculumSubject[]\n  resources   AcademicResource[]
+  subjects    CurriculumSubject[]
+  resources   AcademicResource[]
 
   @@unique([collegeId, code])
   @@index([collegeId, isActive])
@@ -590,7 +595,8 @@ model CurriculumSubject {
   updatedAt    DateTime          @updatedAt @map("updated_at")
   curriculum   Curriculum        @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
   branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
-  units        CurriculumUnit[]\n  resources    AcademicResource[]
+  units        CurriculumUnit[]
+  resources    AcademicResource[]
 
   @@unique([curriculumId, branchId, semester, code])
   @@index([curriculumId, branchId, semester])
@@ -606,7 +612,8 @@ model CurriculumUnit {
   createdAt          DateTime           @default(now()) @map("created_at")
   updatedAt          DateTime           @updatedAt @map("updated_at")
   subject            CurriculumSubject  @relation(fields: [curriculumSubjectId], references: [id], onDelete: Cascade)
-  topics             CurriculumTopic[]\n  resources          AcademicResource[]
+  topics             CurriculumTopic[]
+  resources          AcademicResource[]
 
   @@unique([curriculumSubjectId, number])
   @@index([curriculumSubjectId])
@@ -621,7 +628,8 @@ model CurriculumTopic {
   description String?
   createdAt   DateTime       @default(now()) @map("created_at")
   updatedAt   DateTime       @updatedAt @map("updated_at")
-  unit        CurriculumUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)\n  resources   AcademicResource[]
+  unit        CurriculumUnit @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  resources   AcademicResource[]
 
   @@unique([unitId, number])
   @@index([unitId])
