@@ -12,7 +12,7 @@
 - [ ] Every behavior change includes tests.
 - [ ] Run format, static analysis, tests and relevant builds before asking for review.
 - [ ] Update this checklist when a task is completed; link its PR/CI evidence in the PR.
-- [ ] Use synthetic data only. Never commit secrets, real student records, face images or biometric templates.
+- [ ] Use synthetic data only. Never commit secrets or real student records.
 - [ ] Do not guess college rules. Record unanswered policy questions and get approval.
 - [ ] A task is complete only after its acceptance checks pass and its PR is merged.
 
@@ -28,7 +28,7 @@
 - [ ] Confirm report formats, branding, signatures and export requirements.
 - [ ] Confirm hosting budget, deployment region, data residency, backup owner and support owner.
 - [ ] Record unresolved decisions in PRD/ADRs with an owner.
-- [ ] Conduct separate biometric privacy/legal review before any biometric pilot.
+- [ ] Confirm offline-first acceptance criteria for calculators and generators.
 
 **Exit gate:** College-approved rules exist for the features being implemented. Unknown rules are not hard-coded.
 
@@ -188,26 +188,23 @@
 
 **Exit gate:** Authorized users can export reports whose totals reconcile with the underlying records.
 
-## Phase 10 — Biometric attendance pilot (separate release gate)
+## Phase 10 — Offline academic toolkit
 
-- [ ] Obtain college privacy/legal approval and define notices, consent/lawful basis, retention and deletion.
-- [ ] Define an equally usable non-biometric alternative.
-- [ ] Approve enrollment identity verification and enrollment operators.
-- [ ] Decide image handling; avoid retaining raw face images unless explicitly approved.
-- [ ] Select and evaluate detector, embedding model and on-device runtime on target phones.
-- [ ] Protect biometric templates and restrict access.
-- [ ] Evaluate liveness/anti-spoofing.
-- [ ] Implement teacher-started continuous classroom scanning with multi-face detection.
-- [ ] Throttle frame processing and deduplicate recognized identities per session.
-- [ ] Show recognized, unidentified and ambiguous results separately.
-- [ ] Require teacher review before submitting attendance.
-- [ ] Never auto-mark non-detected/unrecognized students absent.
-- [ ] Test lighting, distance, blur, occlusion, crowding, heat, battery and offline behavior.
-- [ ] Measure false accepts/rejects in a consented representative pilot.
-- [ ] Complete security review and deletion/incident procedures.
-- [ ] Obtain written sign-off before production enablement.
+- [ ] Build marks calculator with configurable, college-approved formulas.
+- [ ] Build attendance calculator: percentage, shortage, target attendance and allowable absences.
+- [ ] Build local question bank with subject, unit, topic, CO, marks and difficulty metadata.
+- [ ] Build offline question-paper blueprint and generator with duplicate/coverage validation.
+- [ ] Build offline timetable generation from cached teachers, sections, subjects, rooms, slots and constraints.
+- [ ] Build practical batch and lab allocator with capacity, equipment and instructor conflict checks.
+- [ ] Build exam seating and room allocation with room-wise/student-wise exports.
+- [ ] Build faculty workload and syllabus completion calculators.
+- [ ] Build academic calendar and exam planner.
+- [ ] Ensure each calculator/generator runs in airplane mode with no network requests.
+- [ ] Save outputs locally and support reopen, edit, print and file export.
+- [ ] Show stale cached-data warnings and explain unscheduled/conflicting allocations.
+- [ ] Keep scratch calculations and unapproved generated papers separate from official records.
 
-**Exit gate:** Biometric feature remains disabled until all privacy, legal, security, accuracy and fallback gates are approved. A face match does not prove full-period presence.
+**Exit gate:** All listed tools work from local data in airplane mode, pass validation tests and can save/export their results.
 
 ## Phase 11 — Production readiness and rollout
 
@@ -249,7 +246,7 @@ For every task:
 - [ ] Offline/retry/conflict behavior is tested where relevant.
 - [ ] Authorization and audit behavior are tested where relevant.
 - [ ] Documentation and migrations are updated.
-- [ ] No secrets or real personal/biometric data are committed.
+- [ ] No secrets or real personal data are committed.
 - [ ] CI is green.
 - [ ] Pull request is reviewed and merged.
 
