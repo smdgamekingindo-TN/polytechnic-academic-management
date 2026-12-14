@@ -1,5 +1,9 @@
 // ignore_for_file: curly_braces_in_flow_control_structures, deprecated_member_use
+import 'dart:async' show TimeoutException;
+import 'dart:io' show HttpException, SocketException;
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:uuid/uuid.dart';
 
 import 'marks_draft_store.dart';
@@ -85,6 +89,15 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
   Future<T> _authenticated<T>(Future<T> Function(String token) action) =>
       widget.sessionController.runAuthenticated(action);
 
+  bool _canUseCachedData(Object error) {
+    if (error is SessionExpiredException) return false;
+    if (error is ApiException) return error.statusCode >= 500;
+    return error is SocketException ||
+        error is HttpException ||
+        error is TimeoutException ||
+        error is ClientException;
+  }
+
   Future<void> _load() async {
     setState(() {
       _loading = true;
@@ -92,7 +105,24 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
     });
     try {
       if (_userId.isEmpty) throw StateError('The signed-in teacher account is missing its user ID.');
-      final assignments = await _authenticated(widget.api.assignments);
+      late final List<Map<String, dynamic>> assignments;
+      try {
+        assignments = await _authenticated(widget.api.assignments);
+        await _store.cacheSnapshot(
+          userId: _userId,
+          cacheKey: 'assignments',
+          payload: assignments,
+        );
+      } catch (error) {
+        if (!_canUseCachedData(error)) rethrow;
+        final cached = await _store.cachedSnapshot(
+          userId: _userId,
+          cacheKey: 'assignments',
+        );
+        if (cached == null) rethrow;
+        assignments = (cached as List).cast<Map<String, dynamic>>();
+        if (mounted) setState(() => _notice = 'Offline mode: showing your last saved teaching assignments.');
+      }
       if (!mounted) return;
       setState(() {
         _assignments = assignments;
@@ -112,9 +142,26 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
     final assignmentId = _assignmentId;
     if (assignmentId == null) return;
     try {
-      final items = await _authenticated(
-        (token) => widget.api.assessments(token, assignmentId),
-      );
+      late final List<Map<String, dynamic>> items;
+      try {
+        items = await _authenticated(
+          (token) => widget.api.assessments(token, assignmentId),
+        );
+        await _store.cacheSnapshot(
+          userId: _userId,
+          cacheKey: 'assessments:$assignmentId',
+          payload: items,
+        );
+      } catch (error) {
+        if (!_canUseCachedData(error)) rethrow;
+        final cached = await _store.cachedSnapshot(
+          userId: _userId,
+          cacheKey: 'assessments:$assignmentId',
+        );
+        if (cached == null) rethrow;
+        items = (cached as List).cast<Map<String, dynamic>>();
+        if (mounted) setState(() => _notice = 'Offline mode: showing saved assessments.');
+      }
       if (!mounted) return;
       final target = preferredId ??
           (_assessmentId != null && items.any((item) => item['id'] == _assessmentId)
@@ -149,15 +196,35 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       _error = null;
     });
     try {
-      final values = await Future.wait([
-        _authenticated((token) => widget.api.assessment(token, assessmentId)),
-        _authenticated((token) => widget.api.students(
-              token,
-              assignment['sectionId'] as String,
-            )),
-      ]);
-      final detail = values[0] as Map<String, dynamic>;
-      final roster = values[1] as List<Map<String, dynamic>>;
+      late final Map<String, dynamic> detail;
+      late final List<Map<String, dynamic>> roster;
+      try {
+        final values = await Future.wait([
+          _authenticated((token) => widget.api.assessment(token, assessmentId)),
+          _authenticated((token) => widget.api.students(
+                token,
+                assignment['sectionId'] as String,
+              )),
+        ]);
+        detail = values[0] as Map<String, dynamic>;
+        roster = values[1] as List<Map<String, dynamic>>;
+        await _store.cacheSnapshot(
+          userId: _userId,
+          cacheKey: 'assessment-detail:$assessmentId',
+          payload: {'assessment': detail, 'students': roster},
+        );
+      } catch (error) {
+        if (!_canUseCachedData(error)) rethrow;
+        final cached = await _store.cachedSnapshot(
+          userId: _userId,
+          cacheKey: 'assessment-detail:$assessmentId',
+        );
+        if (cached == null) rethrow;
+        final snapshot = cached as Map<String, dynamic>;
+        detail = snapshot['assessment'] as Map<String, dynamic>;
+        roster = (snapshot['students'] as List).cast<Map<String, dynamic>>();
+        if (mounted) setState(() => _notice = 'Offline mode: showing the last saved assessment and student roster.');
+      }
       final savedEntries = (detail['entries'] as List<dynamic>? ?? [])
           .cast<Map<String, dynamic>>();
       final nextMarks = <String, String>{
