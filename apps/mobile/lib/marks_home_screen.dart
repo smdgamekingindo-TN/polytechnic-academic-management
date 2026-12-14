@@ -1,15 +1,15 @@
 // ignore_for_file: curly_braces_in_flow_control_structures, deprecated_member_use
 import 'dart:async' show TimeoutException;
-import 'dart:io' show Directory, File, HttpException, SocketException;
+import 'dart:io' show HttpException, SocketException;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
-import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
 import 'marks_draft_store.dart';
 import 'main.dart' show ApiException, PamsApi;
+import 'pdf_export_helper.dart';
 import 'session_controller.dart';
 
 /// Teacher-facing marks workspace with local drafts and a durable sync outbox.
@@ -939,11 +939,10 @@ class _MarksHomeScreenState extends State<MarksHomeScreen>
       final csv = await _authenticated(
         (t) => widget.api.exportAssessmentMarksCsv(t, assessmentId),
       );
-      final outPath = p.join(
-        Directory.systemTemp.path,
-        'pams_marks_$assessmentId.csv',
+      final outPath = await PdfExportHelper.saveTextFile(
+        fileName: 'pams_marks_$assessmentId.csv',
+        content: csv,
       );
-      await File(outPath).writeAsString(csv);
       await Clipboard.setData(ClipboardData(text: csv));
       if (mounted) {
         setState(

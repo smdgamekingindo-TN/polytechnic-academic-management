@@ -240,6 +240,15 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
       );
     }
 
+    final useOverflowMenu = destinations.length > 5;
+    final primaryDestinations =
+        useOverflowMenu ? destinations.sublist(0, 4) : destinations;
+    final overflowDestinations = useOverflowMenu
+        ? destinations.sublist(4)
+        : const <WorkspaceDestination>[];
+    final navSelectedIndex =
+        useOverflowMenu && _selectedIndex >= 4 ? 4 : _selectedIndex;
+
     return Scaffold(
       body: Column(
         children: [
@@ -248,19 +257,80 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
         ],
       ),
       bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
+        selectedIndex: navSelectedIndex,
         onDestinationSelected: (index) {
+          if (useOverflowMenu && index == 4) {
+            _showMoreDestinationsSheet(overflowDestinations);
+            return;
+          }
           setState(() => _selectedIndex = index);
           _refreshSyncStatus();
         },
         destinations: [
-          for (final dest in destinations)
+          for (final dest in primaryDestinations)
             NavigationDestination(
               icon: Icon(dest.icon),
               selectedIcon: Icon(dest.selectedIcon),
               label: dest.label,
             ),
+          if (useOverflowMenu)
+            const NavigationDestination(
+              icon: Icon(Icons.apps_outlined),
+              selectedIcon: Icon(Icons.apps),
+              label: 'More',
+            ),
         ],
+      ),
+    );
+  }
+
+  Future<void> _showMoreDestinationsSheet(
+    List<WorkspaceDestination> overflowDestinations,
+  ) async {
+    await showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 16),
+          children: [
+            ListTile(
+              leading: const CircleAvatar(
+                backgroundColor: Color(0xFFEEF2FF),
+                child: Icon(Icons.school_outlined, color: Color(0xFF4F46E5)),
+              ),
+              title: Text(_fullName),
+              subtitle: Text('Role: $_role'),
+              trailing: TextButton.icon(
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  widget.onSignOut();
+                },
+                icon: const Icon(Icons.logout_outlined, size: 18),
+                label: const Text('Sign out'),
+              ),
+            ),
+            const Divider(),
+            for (var i = 0; i < overflowDestinations.length; i++)
+              ListTile(
+                leading: Icon(
+                  _selectedIndex == i + 4
+                      ? overflowDestinations[i].selectedIcon
+                      : overflowDestinations[i].icon,
+                  color:
+                      _selectedIndex == i + 4 ? const Color(0xFF4F46E5) : null,
+                ),
+                title: Text(overflowDestinations[i].label),
+                selected: _selectedIndex == i + 4,
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  setState(() => _selectedIndex = i + 4);
+                  _refreshSyncStatus();
+                },
+              ),
+          ],
+        ),
       ),
     );
   }

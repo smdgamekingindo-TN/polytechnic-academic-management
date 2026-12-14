@@ -3,10 +3,10 @@ import 'dart:io';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
 
 import 'csv_helper.dart';
 import 'pams_api.dart';
+import 'pdf_export_helper.dart';
 import 'session_controller.dart';
 
 class CollegeManagementScreen extends StatefulWidget {
@@ -2066,11 +2066,10 @@ class _ImportExportTabState extends State<_ImportExportTab> {
       );
       if (!mounted) return;
       setState(() => _exportedCsv = csv);
-      final outPath = p.join(
-        Directory.systemTemp.path,
-        'pams_${type}_export.csv',
+      final outPath = await PdfExportHelper.saveTextFile(
+        fileName: 'pams_${type}_export.csv',
+        content: csv,
       );
-      await File(outPath).writeAsString(csv);
       widget.onMessage('Exported $type CSV to $outPath');
     } catch (e) {
       widget.onMessage(e.toString());

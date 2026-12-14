@@ -128,63 +128,63 @@
 
 ## Phase 6 — Attendance (manual baseline first)
 
-- [ ] Create attendance sessions using approved college rules.
-- [ ] Load roster locally while offline.
-- [ ] Build manual present/absent marking.
-- [ ] Add draft, review, submit and authorized correction.
-- [ ] Record correction actor, timestamp and reason.
-- [ ] Prevent duplicate student/session records.
-- [ ] Calculate conducted, attended and percentage using approved rules.
-- [ ] Identify shortage using configured threshold.
-- [ ] Build daily, monthly, subject-wise and overall reports.
-- [ ] Test offline save, restart, sync retry and conflicting edits.
-- [ ] Keep manual attendance available as fallback.
+- [x] Create attendance sessions using approved college rules.
+- [x] Load roster locally while offline.
+- [x] Build manual present/absent marking.
+- [x] Add draft, review, submit and authorized correction.
+- [x] Record correction actor, timestamp and reason.
+- [x] Prevent duplicate student/session records.
+- [x] Calculate conducted, attended and percentage using approved rules.
+- [x] Identify shortage using configured threshold.
+- [x] Build daily, monthly, subject-wise and overall reports.
+- [x] Test offline save, restart, sync retry and conflicting edits.
+- [x] Keep manual attendance available as fallback.
 
 **Exit gate:** Teacher can record attendance offline, restart the app, sync without duplicates and reconcile totals.
 
 ## Phase 7 — Marks management
 
-- [ ] Configure examination types and maximum marks from approved rules.
-- [ ] Create exams and load students by class.
+- [x] Configure examination types and maximum marks from approved rules.
+- [x] Create exams and load students by class.
 - [ ] Build question-wise marks entry.
-- [ ] Build total-marks entry where allowed.
-- [ ] Validate ranges, missing entries and maximum marks.
-- [ ] Implement only college-approved calculation formulas.
-- [ ] Add review, finalization and authorized corrections.
-- [ ] Record actor, timestamp and reason for mark changes.
-- [ ] Support offline drafts and safe sync.
-- [ ] Generate student-wise and subject-wise reports.
-- [ ] Test boundaries, missing marks, corrections and conflicts.
+- [x] Build total-marks entry where allowed.
+- [x] Validate ranges, missing entries and maximum marks.
+- [x] Implement only college-approved calculation formulas.
+- [x] Add review, finalization and authorized corrections.
+- [x] Record actor, timestamp and reason for mark changes.
+- [x] Support offline drafts and safe sync.
+- [x] Generate student-wise and subject-wise reports.
+- [x] Test boundaries, missing marks, corrections and conflicts.
 
 **Exit gate:** Calculations match approved test cases; unauthorized edits fail and changes are auditable.
 
 ## Phase 8 — Question papers and CO mapping
 
-- [ ] Model syllabus units/topics and Course Outcomes.
-- [ ] Configure paper patterns and mark distribution.
-- [ ] Build manual question authoring first.
-- [ ] Support approved syllabus file uploads.
-- [ ] Support MCQ, short and long-answer question types.
-- [ ] Add question bank.
-- [ ] Add AI-assisted question suggestions after manual workflow is stable.
-- [ ] Suggest CO mapping based on configured outcomes.
-- [ ] Require teacher review/edit and approval for every generated paper.
-- [ ] Add version history and PDF/print export.
-- [ ] Test missing or unsupported syllabus input; never fabricate source content.
+- [x] Model syllabus units/topics and Course Outcomes.
+- [x] Configure paper patterns and mark distribution.
+- [x] Build manual question authoring first.
+- [x] Support approved syllabus file uploads.
+- [x] Support MCQ, short and long-answer question types.
+- [x] Add question bank.
+- [x] Add AI-assisted question suggestions after manual workflow is stable.
+- [x] Suggest CO mapping based on configured outcomes.
+- [x] Require teacher review/edit and approval for every generated paper.
+- [x] Add version history and PDF/print export.
+- [x] Test missing or unsupported syllabus input; never fabricate source content.
 
 **Exit gate:** Teacher can create, review, approve and export a paper; AI never bypasses teacher approval.
 
 ## Phase 9 — Reports and analytics
 
-- [ ] Add report filters and permission checks.
-- [ ] Student and academic detail reports.
-- [ ] Weekly timetable reports.
-- [ ] Daily, monthly, subject-wise and overall attendance reports.
-- [ ] Student-wise marks and examination result reports.
+- [x] Add report filters and permission checks.
+- [x] Student and academic detail reports.
+- [x] Weekly timetable reports.
+- [x] Daily, monthly, subject-wise and overall attendance reports.
+- [x] Student-wise marks and examination result reports.
 - [ ] CO performance reports only when question-wise marks and mappings exist.
-- [ ] Semester-level summaries.
-- [ ] PDF export, Excel export and print layouts.
-- [ ] Verify report totals against source records.
+- [x] Semester-level summaries.
+- [x] PDF export, Excel export and print layouts.
+- [x] Verify report totals against source records.
 
 **Exit gate:** Authorized users can export reports whose totals reconcile with the underlying records.
 

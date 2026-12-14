@@ -1,9 +1,6 @@
-import 'dart:io';
-
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
 
 import 'offline_cache_store.dart';
 import 'pams_api.dart';
@@ -315,11 +312,10 @@ class _TimetableScreenState extends State<TimetableScreen>
         ].join(','),
     ];
     final csv = lines.join('\r\n');
-    final outPath = p.join(
-      Directory.systemTemp.path,
-      'pams_timetable_${timetable['id']}.csv',
+    final outPath = await PdfExportHelper.saveTextFile(
+      fileName: 'pams_timetable_${timetable['id']}.csv',
+      content: csv,
     );
-    await File(outPath).writeAsString(csv);
     await Clipboard.setData(ClipboardData(text: csv));
     if (mounted) {
       setState(() {

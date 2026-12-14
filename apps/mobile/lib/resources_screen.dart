@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 
 import 'offline_cache_store.dart';
 import 'pams_api.dart';
+import 'pdf_export_helper.dart';
 import 'session_controller.dart';
 
 const _resourceTypes = [
@@ -317,11 +318,10 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
       final bytes = await _runAuth(
         (t) => widget.api.downloadResourceBytes(t, resource['id'] as String),
       );
-      final outPath = p.join(
-        Directory.systemTemp.path,
-        resource['fileName'] as String? ?? 'resource.bin',
+      final outPath = await PdfExportHelper.saveBytesFile(
+        fileName: resource['fileName'] as String? ?? 'resource.bin',
+        bytes: bytes,
       );
-      await File(outPath).writeAsBytes(bytes);
       if (mounted) {
         setState(
             () => _notice = 'Downloaded to $outPath (${bytes.length} bytes).');

@@ -22,4 +22,9 @@ void main() {
     expect(content, contains('\\(Sample\\) \\\\ text'));
     expect(content.trimRight(), endsWith('%%EOF'));
   });
+
+  test('resolveExportDirectory returns an existing directory', () async {
+    final dir = await PdfExportHelper.resolveExportDirectory();
+    expect(await dir.exists(), isTrue);
+  });
 }

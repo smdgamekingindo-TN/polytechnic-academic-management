@@ -1,9 +1,6 @@
-import 'dart:io';
-
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:path/path.dart' as p;
 
 import 'pams_api.dart';
 import 'pdf_export_helper.dart';
@@ -598,11 +595,10 @@ class _AllocationsScreenState extends State<AllocationsScreen>
       final csv = await _runAuth(
         (t) => widget.api.exportExamSeatingCsv(t, sessionId),
       );
-      final outPath = p.join(
-        Directory.systemTemp.path,
-        'pams_exam_seating_$sessionId.csv',
+      final outPath = await PdfExportHelper.saveTextFile(
+        fileName: 'pams_exam_seating_$sessionId.csv',
+        content: csv,
       );
-      await File(outPath).writeAsString(csv);
       await Clipboard.setData(ClipboardData(text: csv));
       if (mounted) {
         setState(() {

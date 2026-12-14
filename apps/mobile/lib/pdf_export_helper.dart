@@ -139,6 +139,61 @@ class PdfExportHelper {
     return utf8.encode(out.toString());
   }
 
+  static Future<Directory> resolveExportDirectory() async {
+    final candidates = <Directory>[];
+    if (Platform.isAndroid) {
+      candidates.add(Directory('/storage/emulated/0/Download'));
+    } else if (Platform.isWindows) {
+      final home = Platform.environment['USERPROFILE'];
+      if (home != null && home.isNotEmpty) {
+        candidates.add(Directory(p.join(home, 'Downloads')));
+        candidates.add(Directory(p.join(home, 'Documents')));
+      }
+    } else {
+      final home = Platform.environment['HOME'];
+      if (home != null && home.isNotEmpty) {
+        candidates.add(Directory(p.join(home, 'Downloads')));
+        candidates.add(Directory(p.join(home, 'Documents')));
+      }
+    }
+    candidates.add(Directory.systemTemp);
+
+    for (final dir in candidates) {
+      try {
+        if (await dir.exists()) {
+          final probe = File(p.join(dir.path,
+              '.pams_write_probe_${DateTime.now().microsecondsSinceEpoch}'));
+          await probe.writeAsString('ok');
+          await probe.delete();
+          return dir;
+        }
+      } catch (_) {
+        // Fall through to the next candidate directory.
+      }
+    }
+    return Directory.systemTemp;
+  }
+
+  static Future<String> saveTextFile({
+    required String fileName,
+    required String content,
+  }) async {
+    final dir = await resolveExportDirectory();
+    final outPath = p.join(dir.path, fileName);
+    await File(outPath).writeAsString(content, flush: true);
+    return outPath;
+  }
+
+  static Future<String> saveBytesFile({
+    required String fileName,
+    required List<int> bytes,
+  }) async {
+    final dir = await resolveExportDirectory();
+    final outPath = p.join(dir.path, fileName);
+    await File(outPath).writeAsBytes(bytes, flush: true);
+    return outPath;
+  }
+
   static Future<String> savePdf({
     required String fileName,
     required String title,
@@ -146,7 +201,8 @@ class PdfExportHelper {
     required List<String> lines,
   }) async {
     final safeName = fileName.endsWith('.pdf') ? fileName : '$fileName.pdf';
-    final outPath = p.join(Directory.systemTemp.path, safeName);
+    final dir = await resolveExportDirectory();
+    final outPath = p.join(dir.path, safeName);
     final bytes = buildPdfBytes(title: title, subtitle: subtitle, lines: lines);
     await File(outPath).writeAsBytes(bytes, flush: true);
     return outPath;
