@@ -59,6 +59,7 @@ model College {
   branches      Branch[]
   curriculums   Curriculum[]
   resources     AcademicResource[]
+  aiConfiguration CollegeAiConfiguration?
   academicYears AcademicYear[]
   students      Student[]
   teachers  Teacher[]
