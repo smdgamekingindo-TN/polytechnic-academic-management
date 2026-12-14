@@ -7,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:uuid/uuid.dart';
 
+import 'academic_calculators_screen.dart';
 import 'attendance_draft_store.dart';
 import 'marks_home_screen.dart';
 import 'auth_session_store.dart';
@@ -987,6 +988,15 @@ class _AttendanceHomeState extends State<AttendanceHome> {
             ));
           },
           icon: const Icon(Icons.grade_outlined),
+        ),
+        IconButton(
+          tooltip: 'Offline academic calculators',
+          onPressed: () {
+            Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => const AcademicCalculatorsScreen(),
+            ));
+          },
+          icon: const Icon(Icons.calculate_outlined),
         ),
         IconButton(
             tooltip: 'Sign out',
