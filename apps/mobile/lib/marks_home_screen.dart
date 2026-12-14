@@ -1,7 +1,4 @@
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart';
-// The existing app currently uses Flutter's stable Material widgets.
-// ignore_for_file: curly_braces_in_flow_control_structures
+// ignore_for_file: curly_braces_in_flow_control_structures, deprecated_member_use
 import 'package:uuid/uuid.dart';
 
 import 'marks_draft_store.dart';
