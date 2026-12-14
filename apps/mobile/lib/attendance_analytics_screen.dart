@@ -1,6 +1,7 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'offline_cache_store.dart';
 import 'pams_api.dart';
 import 'session_controller.dart';
 
@@ -11,12 +12,14 @@ class AttendanceAnalyticsScreen extends StatefulWidget {
     required this.sessionController,
     required this.assignmentId,
     required this.subjectLabel,
+    this.cacheStore,
   });
 
   final PamsApi api;
   final SessionController sessionController;
   final String assignmentId;
   final String subjectLabel;
+  final OfflineCacheStore? cacheStore;
 
   @override
   State<AttendanceAnalyticsScreen> createState() =>
@@ -24,7 +27,10 @@ class AttendanceAnalyticsScreen extends StatefulWidget {
 }
 
 class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
+  late final OfflineCacheStore _cache =
+      widget.cacheStore ?? OfflineCacheStore();
   bool _loading = true;
+  bool _showingCached = false;
   String? _error;
   Map<String, dynamic>? _report;
   bool _shortageOnly = false;
@@ -35,7 +41,17 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
     _load();
   }
 
+  @override
+  void dispose() {
+    _cache.close();
+    super.dispose();
+  }
+
+  String get _cacheUserId =>
+      widget.sessionController.user?['id'] as String? ?? 'anon';
+
   Future<void> _load() async {
+    final userId = _cacheUserId;
     setState(() {
       _loading = true;
       _error = null;
@@ -47,10 +63,29 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
           widget.assignmentId,
         ),
       );
+      await _cache.put(
+        userId: userId,
+        key: 'attendance_summary_${widget.assignmentId}',
+        payload: report,
+      );
       if (!mounted) return;
-      setState(() => _report = report);
+      setState(() {
+        _showingCached = false;
+        _report = report;
+      });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      final cached = await _cache.get(
+        userId,
+        'attendance_summary_${widget.assignmentId}',
+      );
+      if (cached != null && mounted) {
+        setState(() {
+          _showingCached = true;
+          _report = Map<String, dynamic>.from(cached['payload'] as Map);
+        });
+      } else if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -120,6 +155,17 @@ class _AttendanceAnalyticsScreenState extends State<AttendanceAnalyticsScreen> {
               : ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
+                    if (_showingCached)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 12),
+                        color: const Color(0xFFFEF3C7),
+                        padding: const EdgeInsets.all(8),
+                        child: const Text(
+                          'Offline mode: displaying locally cached attendance summary.',
+                          style: TextStyle(color: Color(0xFF92400E)),
+                        ),
+                      ),
                     Wrap(
                       spacing: 12,
                       runSpacing: 8,
