@@ -35,7 +35,9 @@ jobs:
         run: flutter test
       - name: Generate Android platform project
         working-directory: apps/mobile
-        run: flutter create --platforms=android --org edu.pams .
+        run: |
+          flutter create --platforms=android --org edu.pams .
+          bash tool/apply_branding.sh
       - name: Cache Gradle dependencies
         uses: actions/cache@v4
         with:
@@ -76,7 +78,7 @@ jobs:
       - name: Upload Android debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: pams-mobile-debug-apk
+          name: pams-android-debug-apk
           path: apps/mobile/build/app/outputs/flutter-apk/app-debug.apk
           if-no-files-found: error
 
@@ -118,7 +120,10 @@ jobs:
         run: flutter test
       - name: Generate desktop platform project
         working-directory: apps/mobile
-        run: flutter create --platforms=linux,windows --org edu.pams .
+        shell: bash
+        run: |
+          flutter create --platforms=linux,windows --org edu.pams .
+          bash tool/apply_branding.sh
       - name: Build Linux desktop
         if: matrix.platform == 'linux'
         working-directory: apps/mobile

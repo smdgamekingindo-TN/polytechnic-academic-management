@@ -31,7 +31,7 @@ cd apps/mobile
 bash tool/bootstrap_android.sh
 ```
 
-This creates the standard `android/` project for the local Flutter SDK. The same generation step runs in GitHub Actions before the Android debug APK build. Re-run it after upgrading Flutter if the generated host project needs to be refreshed.
+This creates the standard `android/` project for the local Flutter SDK and applies the official product name **PAMS** to the launcher label. The same generation and branding steps run in GitHub Actions before the Android debug APK build. Re-run them after upgrading Flutter if the generated host project needs to be refreshed. `pams_mobile` remains an internal Dart package identifier only; it is not the product name.
 
 ## Run locally
 
