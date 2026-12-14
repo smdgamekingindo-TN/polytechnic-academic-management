@@ -31,7 +31,9 @@ describe('AppShell', () => {
 
     expect(adminHtml).toContain('PLANNED MODULES');
     expect(adminHtml).toContain('College setup');
+    expect(adminHtml).toContain('AI configuration');
     expect(teacherHtml).not.toContain('PLANNED MODULES');
+    expect(teacherHtml).not.toContain('AI configuration');
     expect(teacherHtml).toContain('aria-current="page"');
   });
 });
