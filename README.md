@@ -2,7 +2,7 @@
 
 PAMS is a dual-client academic management system for a polytechnic college. It provides an Android application and a Windows/Linux desktop application built from one shared Flutter codebase, backed by one shared API and central database. There is no web dashboard in the agreed product direction.
 
-> **Status:** Platform foundations are in progress. The repository contains Flutter and React client shells plus an Express API with authentication, PostgreSQL/Prisma persistence, college and academic-structure management, student/teacher/subject management, teaching assignments, and timetable input configuration APIs. Offline synchronization and the core academic modules are still in progress.
+> **Status:** Core PAMS modules are implemented across the shared Express/Prisma/PostgreSQL API and the unified multi-role Flutter app (Android, Windows, Linux): Authentication (Admin/HOD/Teacher), College & Academic Structure Management, Bulk CSV Import/Export, Offline-First Attendance & Marks with Outbox/Conflict Review, Timetable Generation & Publishing, Question Paper Generator (Question Bank + CO mapping + server-side Gemini AI), Shared Academic Resources, Practical & Exam Room Allocation, Reports & Analytics with PDF/CSV export, and Offline Academic Calculators. See [Repository Audit](docs/ANTIGRAVITY_REPOSITORY_AUDIT.md).
 
 ## Product scope
 The core product includes:

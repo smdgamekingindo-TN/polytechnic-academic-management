@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'pams_api.dart';
+import 'pdf_export_helper.dart';
 import 'session_controller.dart';
 
 class ReportsScreen extends StatefulWidget {
@@ -134,6 +135,23 @@ class _ReportsScreenState extends State<ReportsScreen>
     }
   }
 
+  Future<void> _exportPdf({
+    required String fileName,
+    required String title,
+    String? subtitle,
+    required List<String> lines,
+  }) async {
+    final outPath = await PdfExportHelper.savePdf(
+      fileName: fileName,
+      title: title,
+      subtitle: subtitle,
+      lines: lines.isEmpty ? ['No records found.'] : lines,
+    );
+    if (mounted) {
+      setState(() => _notice = 'Exported PDF report to $outPath');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -237,7 +255,7 @@ class _ReportsScreenState extends State<ReportsScreen>
                 },
               ),
             ),
-            if (report != null)
+            if (report != null) ...[
               OutlinedButton.icon(
                 onPressed: () {
                   final lines = [
@@ -250,6 +268,21 @@ class _ReportsScreenState extends State<ReportsScreen>
                 icon: const Icon(Icons.download_outlined),
                 label: const Text('Export CSV'),
               ),
+              OutlinedButton.icon(
+                onPressed: () => _exportPdf(
+                  fileName: 'pams_attendance_report.pdf',
+                  title: 'PAMS Section Attendance Report',
+                  subtitle:
+                      'Sessions: ${report['totalSessions']} | Threshold: ${report['threshold']}% | Shortage: ${report['shortageCount']}',
+                  lines: [
+                    for (final s in students)
+                      '${s['pin']} | ${s['fullName']} | ${s['presentSessions']}/${s['conductedSessions']} | ${s['attendancePercentage']}%${s['isShortage'] == true ? ' [SHORTAGE]' : ''}',
+                  ],
+                ),
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Export PDF'),
+              ),
+            ],
           ],
         ),
         const SizedBox(height: 12),
@@ -310,6 +343,19 @@ class _ReportsScreenState extends State<ReportsScreen>
               },
               icon: const Icon(Icons.download_outlined),
               label: const Text('Export CSV'),
+            ),
+            const SizedBox(width: 8),
+            OutlinedButton.icon(
+              onPressed: () => _exportPdf(
+                fileName: 'pams_faculty_workload.pdf',
+                title: 'PAMS Faculty Weekly Workload Report',
+                lines: [
+                  for (final t in _workload)
+                    '${t['teacherCode']} | ${t['fullName']} | Assignments: ${t['assignmentCount']} | Theory: ${t['theoryPeriodsPerWeek']} | Practical: ${t['practicalPeriodsPerWeek']} | Total: ${t['totalPeriodsPerWeek']} hrs/wk',
+                ],
+              ),
+              icon: const Icon(Icons.picture_as_pdf_outlined),
+              label: const Text('Export PDF'),
             ),
           ],
         ),

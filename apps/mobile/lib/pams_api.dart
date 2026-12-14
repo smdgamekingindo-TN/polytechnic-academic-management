@@ -891,6 +891,68 @@ class PamsApi {
   Future<List<Map<String, dynamic>>> listCurriculums(String token) async =>
       _items(await _request('/curriculums', token: token), 'curriculums');
 
+  Future<Map<String, dynamic>> createCurriculum(
+    String token, {
+    required String code,
+    required String name,
+    List<int> admissionYears = const [],
+    List<String> branchIds = const [],
+  }) async =>
+      (await _request('/curriculums', token: token, method: 'POST', body: {
+        'code': code,
+        'name': name,
+        if (admissionYears.isNotEmpty) 'admissionYears': admissionYears,
+        if (branchIds.isNotEmpty) 'branchIds': branchIds,
+      }))['curriculum'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createCurriculumSubject(
+    String token,
+    String curriculumId, {
+    required String branchId,
+    required int semester,
+    required String code,
+    required String name,
+    required String type,
+  }) async =>
+      (await _request(
+        '/curriculums/${Uri.encodeComponent(curriculumId)}/subjects',
+        token: token,
+        method: 'POST',
+        body: {
+          'branchId': branchId,
+          'semester': semester,
+          'code': code,
+          'name': name,
+          'type': type,
+        },
+      ))['subject'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createCurriculumUnit(
+    String token,
+    String subjectId, {
+    required int number,
+    required String title,
+  }) async =>
+      (await _request(
+        '/curriculum-subjects/${Uri.encodeComponent(subjectId)}/units',
+        token: token,
+        method: 'POST',
+        body: {'number': number, 'title': title},
+      ))['unit'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> createCurriculumTopic(
+    String token,
+    String unitId, {
+    required int number,
+    required String title,
+  }) async =>
+      (await _request(
+        '/curriculum-units/${Uri.encodeComponent(unitId)}/topics',
+        token: token,
+        method: 'POST',
+        body: {'number': number, 'title': title},
+      ))['topic'] as Map<String, dynamic>;
+
   Future<List<Map<String, dynamic>>> listCurriculumSubjects(
     String token,
     String curriculumId,

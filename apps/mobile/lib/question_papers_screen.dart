@@ -5,7 +5,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'offline_cache_store.dart';
 import 'pams_api.dart';
+import 'pdf_export_helper.dart';
 import 'session_controller.dart';
 
 class QuestionPapersScreen extends StatefulWidget {
@@ -27,6 +29,7 @@ class QuestionPapersScreen extends StatefulWidget {
 class _QuestionPapersScreenState extends State<QuestionPapersScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 4, vsync: this);
+  final _cache = OfflineCacheStore();
 
   bool _loading = true;
   bool _busy = false;
@@ -60,6 +63,7 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
   @override
   void dispose() {
     _tabs.dispose();
+    _cache.close();
     super.dispose();
   }
 
@@ -106,6 +110,20 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
         );
 
         if (!mounted) return;
+        final userId = widget.user['id'] as String? ?? 'anon';
+        await _cache.put(
+          userId: userId,
+          key: 'qp_snapshot_${subjectId ?? 'none'}',
+          payload: {
+            'curriculums': curriculums,
+            'subjects': subjects,
+            'units': units,
+            'cos': cos,
+            'bank': bank,
+            'patterns': patterns,
+            'papers': papers,
+          },
+        );
         setState(() {
           _curriculums = curriculums;
           _selectedCurriculumId = curriculumId;
@@ -119,7 +137,26 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
         });
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      final userId = widget.user['id'] as String? ?? 'anon';
+      final cached = await _cache.get(
+        userId,
+        'qp_snapshot_${_selectedSubjectId ?? 'none'}',
+      );
+      if (cached != null && mounted) {
+        final payload = Map<String, dynamic>.from(cached['payload'] as Map);
+        setState(() {
+          _curriculums = (payload['curriculums'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _subjects = (payload['subjects'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _units = (payload['units'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _courseOutcomes = (payload['cos'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _questionBank = (payload['bank'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _patterns = (payload['patterns'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _papers = (payload['papers'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _notice = 'Offline mode: showing cached question bank & papers.';
+        });
+      } else if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -342,7 +379,12 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                 OutlinedButton.icon(
                   onPressed: () => _exportPaper(paper),
                   icon: const Icon(Icons.print_outlined),
-                  label: const Text('Export / Print'),
+                  label: const Text('Export TXT'),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _exportPaperPdf(paper),
+                  icon: const Icon(Icons.picture_as_pdf_outlined),
+                  label: const Text('Export PDF'),
                 ),
                 if (paper['requiresHodApproval'] == true && status == 'DRAFT')
                   OutlinedButton(
@@ -479,9 +521,21 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Syllabus Units & Topics Filter (for Generation)',
-                  style: Theme.of(context).textTheme.titleMedium,
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        'Syllabus Units & Topics Filter (for Generation)',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                    ),
+                    if (_isManager && _selectedSubjectId != null)
+                      FilledButton.icon(
+                        onPressed: _addUnitDialog,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add Unit'),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 8),
                 if (_units.isEmpty)
@@ -491,16 +545,29 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
                     Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        CheckboxListTile(
-                          value: _selectedUnitIds.contains(u['id']),
-                          title: Text('Unit ${u['number']}: ${u['title']}'),
-                          onChanged: (checked) => setState(() {
-                            if (checked == true) {
-                              _selectedUnitIds.add(u['id'] as String);
-                            } else {
-                              _selectedUnitIds.remove(u['id']);
-                            }
-                          }),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: CheckboxListTile(
+                                value: _selectedUnitIds.contains(u['id']),
+                                title: Text('Unit ${u['number']}: ${u['title']}'),
+                                onChanged: (checked) => setState(() {
+                                  if (checked == true) {
+                                    _selectedUnitIds.add(u['id'] as String);
+                                  } else {
+                                    _selectedUnitIds.remove(u['id']);
+                                  }
+                                }),
+                              ),
+                            ),
+                            if (_isManager)
+                              TextButton.icon(
+                                onPressed: () =>
+                                    _addTopicDialog(u['id'] as String),
+                                icon: const Icon(Icons.add, size: 16),
+                                label: const Text('Topic'),
+                              ),
+                          ],
                         ),
                         for (final topic
                             in (u['topics'] as List<dynamic>? ?? const []))
@@ -732,6 +799,140 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
         _notice = 'Question paper exported to $outPath (and copied to clipboard).';
       });
     }
+  }
+
+  Future<void> _exportPaperPdf(Map<String, dynamic> paper) async {
+    final versions = (paper['versions'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final latest = versions.isNotEmpty ? versions.first : null;
+    final items = (latest?['itemsJson'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final lines = <String>[];
+    for (var i = 0; i < items.length; i++) {
+      final q = items[i];
+      lines.add(
+        'Q${i + 1}. [${q['sectionTitle']}] (${q['marks']} marks)'
+        '${q['courseOutcomeCode'] != null ? ' [${q['courseOutcomeCode']}]' : ''}',
+      );
+      lines.add('${q['prompt'] ?? ''}');
+      final opts = (q['options'] as List<dynamic>? ?? const []);
+      for (var o = 0; o < opts.length; o++) {
+        lines.add('   ${String.fromCharCode(65 + o)}) ${opts[o]}');
+      }
+      lines.add('');
+    }
+    final pdfPath = await PdfExportHelper.savePdf(
+      fileName: 'pams_paper_${paper['id']}.pdf',
+      title: paper['title'] as String? ?? 'Question Paper',
+      subtitle:
+          '${paper['subject']?['code'] ?? ''} ${paper['subject']?['name'] ?? ''} | Version v${latest?['version'] ?? 1}',
+      lines: lines.isEmpty ? ['No questions in this version.'] : lines,
+    );
+    if (mounted) {
+      setState(() => _notice = 'Question paper PDF saved to $pdfPath');
+    }
+  }
+
+  Future<void> _addUnitDialog() async {
+    final numCtrl = TextEditingController(text: '${_units.length + 1}');
+    final titleCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Syllabus Unit'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: numCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Unit Number'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Unit Title'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && _selectedSubjectId != null) {
+      try {
+        await _runAuth((t) => widget.api.createCurriculumUnit(
+              t,
+              _selectedSubjectId!,
+              number: int.parse(numCtrl.text.trim()),
+              title: titleCtrl.text.trim(),
+            ));
+        await _loadAll();
+      } catch (e) {
+        if (mounted) setState(() => _error = e.toString());
+      }
+    }
+    numCtrl.dispose();
+    titleCtrl.dispose();
+  }
+
+  Future<void> _addTopicDialog(String unitId) async {
+    final numCtrl = TextEditingController(text: '1');
+    final titleCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Add Syllabus Topic'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: numCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'Topic Number'),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: titleCtrl,
+              decoration: const InputDecoration(labelText: 'Topic Title'),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      try {
+        await _runAuth((t) => widget.api.createCurriculumTopic(
+              t,
+              unitId,
+              number: int.parse(numCtrl.text.trim()),
+              title: titleCtrl.text.trim(),
+            ));
+        await _loadAll();
+      } catch (e) {
+        if (mounted) setState(() => _error = e.toString());
+      }
+    }
+    numCtrl.dispose();
+    titleCtrl.dispose();
   }
 
   Future<void> _createPaperDialog() async {

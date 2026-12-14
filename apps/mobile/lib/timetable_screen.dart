@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'pams_api.dart';
+import 'pdf_export_helper.dart';
 import 'session_controller.dart';
 
 const _weekdayNames = {
@@ -269,6 +270,33 @@ class _TimetableScreenState extends State<TimetableScreen>
     }
   }
 
+  Future<void> _exportTimetablePdf() async {
+    final timetable = _activeTimetable;
+    if (timetable == null) return;
+    final entries = (timetable['entries'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final lines = <String>[
+      for (final e in entries)
+        '${_weekdayNames[e['dayOfWeek']] ?? e['dayOfWeek']} | '
+            '${e['periodSlot']?['label'] ?? ''} '
+            '(${_formatMinutes((e['periodSlot']?['startsAtMinute'] as int?) ?? 0)}-'
+            '${_formatMinutes((e['periodSlot']?['endsAtMinute'] as int?) ?? 0)}) | '
+            '${e['teachingAssignment']?['subject']?['code'] ?? ''} '
+            '(${e['sessionType']}) | '
+            '${e['teachingAssignment']?['teacher']?['fullName'] ?? ''} | '
+            'Room ${e['room']?['code'] ?? ''}',
+    ];
+    final pdfPath = await PdfExportHelper.savePdf(
+      fileName: 'pams_timetable_${timetable['id']}.pdf',
+      title: 'PAMS Weekly Timetable (v${timetable['version']} - ${timetable['status']})',
+      subtitle: timetable['name'] as String? ?? 'Generated Timetable',
+      lines: lines.isEmpty ? ['No timetable entries scheduled.'] : lines,
+    );
+    if (mounted) {
+      setState(() => _notice = 'Timetable PDF saved to $pdfPath');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -446,6 +474,11 @@ class _TimetableScreenState extends State<TimetableScreen>
                 onPressed: _exportTimetableCsv,
                 icon: const Icon(Icons.download_outlined),
                 label: const Text('Export CSV'),
+              ),
+              OutlinedButton.icon(
+                onPressed: _exportTimetablePdf,
+                icon: const Icon(Icons.picture_as_pdf_outlined),
+                label: const Text('Export PDF'),
               ),
             ],
           ),

@@ -1,6 +1,9 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
+import 'attendance_draft_store.dart';
+import 'marks_draft_store.dart';
+
 class WorkspaceDestination {
   const WorkspaceDestination({
     required this.id,
@@ -35,6 +38,43 @@ class PamsWorkspaceShell extends StatefulWidget {
 
 class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
   int _selectedIndex = 0;
+  final _attendanceStore = AttendanceDraftStore();
+  final _marksStore = MarksDraftStore();
+  int _pendingSyncCount = 0;
+  int _blockedSyncCount = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshSyncStatus();
+  }
+
+  @override
+  void dispose() {
+    _attendanceStore.close();
+    _marksStore.close();
+    super.dispose();
+  }
+
+  Future<void> _refreshSyncStatus() async {
+    final userId = widget.user['id'] as String? ?? '';
+    if (userId.isEmpty) return;
+    try {
+      final results = await Future.wait([
+        _attendanceStore.pendingOutboxCount(userId),
+        _attendanceStore.blockedOutboxCount(userId),
+        _marksStore.pendingCount(userId),
+        _marksStore.blockedCount(userId),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _pendingSyncCount = results[0] + results[2];
+        _blockedSyncCount = results[1] + results[3];
+      });
+    } catch (_) {
+      // Ignore if local SQLite is not initialized in unit tests.
+    }
+  }
 
   @override
   void didUpdateWidget(covariant PamsWorkspaceShell oldWidget) {
@@ -42,6 +82,7 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
     if (_selectedIndex >= widget.destinations.length) {
       _selectedIndex = 0;
     }
+    _refreshSyncStatus();
   }
 
   String get _role => (widget.user['role'] as String? ?? 'TEACHER').toUpperCase();
@@ -50,6 +91,43 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
       (widget.user['fullName'] as String? ?? '').trim().isNotEmpty
           ? widget.user['fullName'] as String
           : (widget.user['email'] as String? ?? 'PAMS User');
+
+  Widget _buildSyncBanner() {
+    if (_pendingSyncCount == 0 && _blockedSyncCount == 0) {
+      return const SizedBox.shrink();
+    }
+    final hasConflict = _blockedSyncCount > 0;
+    return Material(
+      color: hasConflict ? const Color(0xFFFEE2E2) : const Color(0xFFFEF3C7),
+      child: InkWell(
+        onTap: _refreshSyncStatus,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              Icon(
+                hasConflict ? Icons.warning_amber_rounded : Icons.cloud_upload_outlined,
+                size: 16,
+                color: hasConflict ? const Color(0xFF991B1B) : const Color(0xFF92400E),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Offline Sync: $_pendingSyncCount pending • $_blockedSyncCount conflict(s) requiring review',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: hasConflict ? const Color(0xFF991B1B) : const Color(0xFF92400E),
+                  ),
+                ),
+              ),
+              const Icon(Icons.refresh, size: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -70,8 +148,10 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
           children: [
             NavigationRail(
               selectedIndex: _selectedIndex,
-              onDestinationSelected: (index) =>
-                  setState(() => _selectedIndex = index),
+              onDestinationSelected: (index) {
+                setState(() => _selectedIndex = index);
+                _refreshSyncStatus();
+              },
               extended: width >= 1100,
               leading: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
@@ -139,18 +219,32 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
               ],
             ),
             const VerticalDivider(thickness: 1, width: 1),
-            Expanded(child: current.builder(context)),
+            Expanded(
+              child: Column(
+                children: [
+                  _buildSyncBanner(),
+                  Expanded(child: current.builder(context)),
+                ],
+              ),
+            ),
           ],
         ),
       );
     }
 
     return Scaffold(
-      body: current.builder(context),
+      body: Column(
+        children: [
+          _buildSyncBanner(),
+          Expanded(child: current.builder(context)),
+        ],
+      ),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _selectedIndex,
-        onDestinationSelected: (index) =>
-            setState(() => _selectedIndex = index),
+        onDestinationSelected: (index) {
+          setState(() => _selectedIndex = index);
+          _refreshSyncStatus();
+        },
         destinations: [
           for (final dest in destinations)
             NavigationDestination(

@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
 import 'pams_api.dart';
+import 'pdf_export_helper.dart';
 import 'session_controller.dart';
 
 class AllocationsScreen extends StatefulWidget {
@@ -346,6 +347,13 @@ class _AllocationsScreenState extends State<AllocationsScreen>
                           icon: const Icon(Icons.download_outlined),
                           label: const Text('Export Seating CSV'),
                         ),
+                        OutlinedButton.icon(
+                          onPressed: _busy
+                              ? null
+                              : () => _exportSeatingPdf(session),
+                          icon: const Icon(Icons.picture_as_pdf_outlined),
+                          label: const Text('Export PDF'),
+                        ),
                       ],
                     ),
                   ],
@@ -596,6 +604,26 @@ class _AllocationsScreenState extends State<AllocationsScreen>
         setState(() {
           _notice = 'Exam seating CSV exported to $outPath (and copied).';
         });
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    }
+  }
+
+  Future<void> _exportSeatingPdf(Map<String, dynamic> session) async {
+    try {
+      final csv = await _runAuth(
+        (t) => widget.api.exportExamSeatingCsv(t, session['id'] as String),
+      );
+      final rows = csv.split(RegExp(r'\r?\n')).skip(1).where((l) => l.isNotEmpty).toList();
+      final outPath = await PdfExportHelper.savePdf(
+        fileName: 'pams_exam_seating_${session['id']}.pdf',
+        title: 'Exam Room Seating — ${session['title']}',
+        subtitle: 'Date: ${(session['examDate'] as String? ?? '').split('T').first}',
+        lines: rows,
+      );
+      if (mounted) {
+        setState(() => _notice = 'Exam seating PDF exported to $outPath');
       }
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
