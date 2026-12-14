@@ -37,7 +37,7 @@ export async function listResources(input: {
   collegeId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[];
   curriculumId?: string; branchId?: string; semester?: number; subjectId?: string; resourceType?: string; search?: string;
 }) {
-  return prisma.academicResource.findMany({
+  const rows = await prisma.academicResource.findMany({
     where: {
       collegeId: input.collegeId, status: 'READY',
       ...(input.role === 'ADMIN' ? {} : { OR: [{ branchId: null }, { branchId: { in: input.branchIds } }] }),
@@ -57,6 +57,7 @@ export async function listResources(input: {
     },
     take: 100,
   });
+  return rows.map((resource) => ({ ...resource, sizeBytes: Number(resource.sizeBytes) }));
 }
 
 export async function beginResourceUpload(input: {
