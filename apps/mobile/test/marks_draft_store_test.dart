@@ -120,12 +120,15 @@ void main() {
       idempotencyKey: 'request-1',
     );
     await store.startAttempt(draftId: 'draft-1', userId: 'teacher-1');
-    await store.saveDraft(
-      id: 'new-id',
-      userId: 'teacher-1',
-      assessmentId: 'assessment-1',
-      maxMarks: 25,
-      entries: const [{'studentId': 'student-1', 'marks': 19}],
+    await expectLater(
+      store.saveDraft(
+        id: 'new-id',
+        userId: 'teacher-1',
+        assessmentId: 'assessment-1',
+        maxMarks: 25,
+        entries: const [{'studentId': 'student-1', 'marks': 19}],
+      ),
+      throwsStateError,
     );
     final queued = await store.queuedForUser('teacher-1');
     expect(queued.single['idempotency_key'], 'request-1');
