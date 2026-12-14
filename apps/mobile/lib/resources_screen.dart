@@ -53,11 +53,13 @@ class ResourcesScreen extends StatefulWidget {
     required this.api,
     required this.sessionController,
     required this.user,
+    this.cacheStore,
   });
 
   final PamsApi api;
   final SessionController sessionController;
   final Map<String, dynamic> user;
+  final OfflineCacheStore? cacheStore;
 
   @override
   State<ResourcesScreen> createState() => _ResourcesScreenState();
@@ -65,7 +67,8 @@ class ResourcesScreen extends StatefulWidget {
 
 class _ResourcesScreenState extends State<ResourcesScreen> {
   final _searchCtrl = TextEditingController();
-  final _cache = OfflineCacheStore();
+  late final OfflineCacheStore _cache =
+      widget.cacheStore ?? OfflineCacheStore();
   bool _loading = true;
   bool _busy = false;
   String? _error;

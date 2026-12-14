@@ -13,11 +13,13 @@ class QuestionPapersScreen extends StatefulWidget {
     required this.api,
     required this.sessionController,
     required this.user,
+    this.cacheStore,
   });
 
   final PamsApi api;
   final SessionController sessionController;
   final Map<String, dynamic> user;
+  final OfflineCacheStore? cacheStore;
 
   @override
   State<QuestionPapersScreen> createState() => _QuestionPapersScreenState();
@@ -26,7 +28,8 @@ class QuestionPapersScreen extends StatefulWidget {
 class _QuestionPapersScreenState extends State<QuestionPapersScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 4, vsync: this);
-  final _cache = OfflineCacheStore();
+  late final OfflineCacheStore _cache =
+      widget.cacheStore ?? OfflineCacheStore();
 
   bool _loading = true;
   bool _busy = false;
@@ -156,6 +159,11 @@ class _QuestionPapersScreenState extends State<QuestionPapersScreen>
               .cast<Map<String, dynamic>>();
           _papers =
               (payload['papers'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _selectedCurriculumId ??= _curriculums.isNotEmpty
+              ? _curriculums.first['id'] as String?
+              : null;
+          _selectedSubjectId ??=
+              _subjects.isNotEmpty ? _subjects.first['id'] as String? : null;
           _notice = 'Offline mode: showing cached question bank & papers.';
         });
       } else if (mounted) {
