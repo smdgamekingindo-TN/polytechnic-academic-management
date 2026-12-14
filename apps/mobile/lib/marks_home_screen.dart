@@ -1,9 +1,11 @@
 // ignore_for_file: curly_braces_in_flow_control_structures, deprecated_member_use
 import 'dart:async' show TimeoutException;
-import 'dart:io' show HttpException, SocketException;
+import 'dart:io' show Directory, File, HttpException, SocketException;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' show ClientException;
+import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 
 import 'marks_draft_store.dart';
@@ -46,6 +48,7 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
   bool _loading = true;
   bool _busy = false;
   bool _syncing = false;
+  bool _missingOnly = false;
   int _queued = 0;
   int _blocked = 0;
   List<Map<String, dynamic>> _blockedItems = [];
@@ -53,6 +56,10 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
   String? _notice;
 
   String get _userId => widget.user['id'] as String? ?? '';
+  bool get _canFinalize {
+    final role = (widget.user['role'] as String? ?? '').toUpperCase();
+    return role == 'ADMIN' || role == 'HOD';
+  }
 
   Map<String, dynamic>? get _selectedAssignment {
     for (final item in _assignments) {
@@ -509,6 +516,12 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       appBar: AppBar(
         title: const Text('PAMS Marks'),
         actions: [
+          if (_assignmentId != null)
+            IconButton(
+              tooltip: 'Subject marks report',
+              onPressed: _busy ? null : _showSubjectReport,
+              icon: const Icon(Icons.analytics_outlined),
+            ),
           IconButton(
             tooltip: 'Refresh and sync',
             onPressed: _loading || _busy || _syncing ? null : _load,
@@ -650,10 +663,38 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
                           Chip(label: Text(assessment['status'] as String)),
                         ]),
                         Text('${assessment['category']} · Maximum ${assessment['maxMarks']} marks'),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilterChip(
+                              label: const Text('Missing only'),
+                              selected: _missingOnly,
+                              onSelected: (v) => setState(() => _missingOnly = v),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: () => _showAuditHistory(assessment),
+                              icon: const Icon(Icons.history),
+                              label: const Text('Audit History'),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _busy ? null : () => _exportCsv(assessment['id'] as String),
+                              icon: const Icon(Icons.download_outlined),
+                              label: const Text('Export CSV'),
+                            ),
+                            if (isDraft && _canFinalize)
+                              FilledButton.tonalIcon(
+                                onPressed: _busy ? null : () => _finalizeAssessment(assessment['id'] as String),
+                                icon: const Icon(Icons.lock_outline),
+                                label: const Text('Finalize'),
+                              ),
+                          ],
+                        ),
                         const SizedBox(height: 12),
                         if (_students.isEmpty)
                           const _Message(text: 'No students are enrolled in this section.'),
-                        for (final student in _students)
+                        for (final student in _students.where((s) => !_missingOnly || (_marks[s['id']] ?? '').trim().isEmpty))
                           _MarkEntryTile(
                             student: student,
                             assessmentId: assessment['id'] as String,
@@ -690,6 +731,202 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
         ),
       ),
     );
+  }
+
+  Future<void> _finalizeAssessment(String assessmentId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Finalize Assessment?'),
+        content: const Text(
+          'Finalizing locks all marks for this assessment. '
+          'Every enrolled student must have marks entered.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Finalize'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      await _authenticated((t) => widget.api.finalizeAssessment(t, assessmentId));
+      await _loadAssessmentDetail();
+      if (mounted) setState(() => _notice = 'Assessment finalized and locked.');
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showAuditHistory(Map<String, dynamic> assessment) async {
+    final entries = (assessment['entries'] as List<dynamic>? ?? const [])
+        .cast<Map<String, dynamic>>();
+    final items = <Map<String, dynamic>>[];
+    for (final entry in entries) {
+      final student = entry['student'] as Map<String, dynamic>? ?? {};
+      final corrections = (entry['corrections'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>();
+      for (final c in corrections) {
+        items.add({
+          'pin': student['pin'] ?? '',
+          'fullName': student['fullName'] ?? '',
+          'previousMarks': c['previousMarks'],
+          'newMarks': c['newMarks'],
+          'reason': c['reason'],
+          'actor': (c['actor'] as Map<String, dynamic>?)?['fullName'] ?? 'User',
+          'createdAt': c['createdAt'],
+        });
+      }
+    }
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Marks Correction Audit History'),
+        content: SizedBox(
+          width: 480,
+          child: items.isEmpty
+              ? const Text('No mark corrections recorded for this assessment.')
+              : ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  itemBuilder: (_, index) {
+                    final item = items[index];
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(
+                        '${item['pin']} ${item['fullName']} • '
+                        '${item['previousMarks']} → ${item['newMarks']}',
+                      ),
+                      subtitle: Text(
+                        'Reason: ${item['reason']}\nBy ${item['actor']} • ${item['createdAt']}',
+                      ),
+                    );
+                  },
+                ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _exportCsv(String assessmentId) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final csv = await _authenticated(
+        (t) => widget.api.exportAssessmentMarksCsv(t, assessmentId),
+      );
+      final outPath = p.join(
+        Directory.systemTemp.path,
+        'pams_marks_$assessmentId.csv',
+      );
+      await File(outPath).writeAsString(csv);
+      await Clipboard.setData(ClipboardData(text: csv));
+      if (mounted) {
+        setState(
+          () => _notice = 'Exported marks CSV to $outPath (and copied to clipboard).',
+        );
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _showSubjectReport() async {
+    final assignmentId = _assignmentId;
+    if (assignmentId == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final report = await _authenticated(
+        (t) => widget.api.subjectMarksReport(t, assignmentId),
+      );
+      if (!mounted) return;
+      final assessments = (report['assessments'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>();
+      final students = (report['students'] as List<dynamic>? ?? const [])
+          .cast<Map<String, dynamic>>();
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Subject Marks Report'),
+          content: SizedBox(
+            width: 560,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'Assessments (${assessments.length})',
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
+                  for (final a in assessments)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('${a['title']} (${a['status']})'),
+                      subtitle: Text(
+                        'Entered: ${a['enteredCount']} • Missing: ${a['missingCount']} • Avg: ${a['averageMarks']}/${a['maxMarks']}',
+                      ),
+                    ),
+                  const Divider(),
+                  Text(
+                    'Students (${students.length})',
+                    style: Theme.of(ctx).textTheme.titleSmall,
+                  ),
+                  for (final s in students)
+                    ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text('${s['pin']} — ${s['fullName']}'),
+                      subtitle: Text('Missing assessments: ${s['missingCount']}'),
+                      trailing: Text(
+                        '${s['totalObtained']}/${s['totalMaximum']} (${s['percentage']}%)',
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) setState(() => _error = _message(e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   Future<void> _pickDate() async {

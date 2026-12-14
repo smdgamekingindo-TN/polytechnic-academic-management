@@ -613,6 +613,80 @@ class PamsApi {
     );
   }
 
+  Future<Map<String, dynamic>> finalizeAssessment(
+    String token,
+    String assessmentId,
+  ) async =>
+      (await _request(
+        '/assessments/${Uri.encodeComponent(assessmentId)}/finalize',
+        token: token,
+        method: 'POST',
+      ))['assessment'] as Map<String, dynamic>;
+
+  Future<String> exportAssessmentMarksCsv(
+    String token,
+    String assessmentId,
+  ) =>
+      _requestText(
+        '/assessments/${Uri.encodeComponent(assessmentId)}/export',
+        token: token,
+      );
+
+  // Reports
+  Future<Map<String, dynamic>> sectionAttendanceSummary(
+    String token,
+    String sectionId, {
+    double? threshold,
+  }) async {
+    final query = threshold == null
+        ? 'sectionId=${Uri.encodeQueryComponent(sectionId)}'
+        : 'sectionId=${Uri.encodeQueryComponent(sectionId)}&threshold=$threshold';
+    return (await _request('/reports/attendance-summary?$query', token: token))[
+        'report'] as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> subjectAttendanceSummary(
+    String token,
+    String teachingAssignmentId, {
+    double? threshold,
+  }) async {
+    final query = threshold == null
+        ? 'teachingAssignmentId=${Uri.encodeQueryComponent(teachingAssignmentId)}'
+        : 'teachingAssignmentId=${Uri.encodeQueryComponent(teachingAssignmentId)}&threshold=$threshold';
+    return (await _request('/reports/subject-attendance?$query', token: token))[
+        'report'] as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> studentAttendanceHistory(
+    String token,
+    String studentId, {
+    double? threshold,
+  }) async {
+    final query = threshold == null
+        ? 'studentId=${Uri.encodeQueryComponent(studentId)}'
+        : 'studentId=${Uri.encodeQueryComponent(studentId)}&threshold=$threshold';
+    return (await _request('/reports/student-attendance?$query', token: token))[
+        'report'] as Map<String, dynamic>;
+  }
+
+  Future<Map<String, dynamic>> subjectMarksReport(
+    String token,
+    String teachingAssignmentId,
+  ) async =>
+      (await _request(
+        '/reports/subject-marks?teachingAssignmentId=${Uri.encodeQueryComponent(teachingAssignmentId)}',
+        token: token,
+      ))['report'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> studentMarksReport(
+    String token,
+    String studentId,
+  ) async =>
+      (await _request(
+        '/reports/student-marks?studentId=${Uri.encodeQueryComponent(studentId)}',
+        token: token,
+      ))['report'] as Map<String, dynamic>;
+
   static List<Map<String, dynamic>> _items(
     Map<String, dynamic> response,
     String key,

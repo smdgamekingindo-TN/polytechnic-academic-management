@@ -157,4 +157,19 @@ describe('marks assessment routes', () => {
     expect(response.status).toBe(409);
     expect(response.body.error.code).toBe('MARKS_INCOMPLETE');
   });
+
+  it('exports assessment marks as CSV with formula-injection protection', async () => {
+    service.getAssessment.mockResolvedValue({
+      id: assessmentId,
+      maxMarks: 20,
+      status: 'FINALIZED',
+      entries: [
+        { student: { pin: '26CS001', fullName: '=BAD()' }, marks: 18 },
+      ],
+    });
+    const response = await request(app()).get(`/api/v1/assessments/${assessmentId}/export`);
+    expect(response.status).toBe(200);
+    expect(response.headers['content-type']).toContain('text/csv');
+    expect(response.text).toContain("26CS001,'=BAD(),18,20,FINALIZED");
+  });
 });

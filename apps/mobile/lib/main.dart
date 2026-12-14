@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 import 'academic_calculators_screen.dart';
+import 'attendance_analytics_screen.dart';
 import 'attendance_draft_store.dart';
 import 'college_management_screen.dart';
 import 'marks_home_screen.dart';
@@ -920,6 +921,25 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
     final present = _marks.values.where((v) => v == 'PRESENT').length;
     return Scaffold(
       appBar: AppBar(title: const Text('PAMS Attendance'), actions: [
+        if (assignment != null)
+          IconButton(
+            tooltip: 'Attendance summaries & shortage',
+            onPressed: () {
+              final subject =
+                  assignment['subject'] as Map<String, dynamic>? ?? {};
+              Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => AttendanceAnalyticsScreen(
+                  api: widget.api,
+                  sessionController: widget.sessionController,
+                  assignmentId: assignment['id'] as String,
+                  subjectLabel:
+                      '${subject['code'] ?? ''} ${subject['name'] ?? ''}'
+                          .trim(),
+                ),
+              ));
+            },
+            icon: const Icon(Icons.analytics_outlined),
+          ),
         IconButton(
           tooltip: 'Marks workspace',
           onPressed: () {

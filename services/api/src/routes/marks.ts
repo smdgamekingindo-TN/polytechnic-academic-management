@@ -38,6 +38,29 @@ router.get('/assessments/:assessmentId', async (request, response) => {
   if (!assessment) { response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } }); return; }
   response.status(200).json({ assessment });
 });
+router.get('/assessments/:assessmentId/export', async (request, response) => {
+  const assessment = await service.getAssessment({ ...scope(request), assessmentId: request.params.assessmentId! });
+  if (!assessment) { response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } }); return; }
+  const csvCell = (v: unknown) => {
+    const s = String(v ?? '');
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    return /[",\n\r]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
+  };
+  const maxMarks = Number(assessment.maxMarks);
+  const lines = [
+    ['PIN', 'Full Name', 'Marks', 'Max Marks', 'Status'].join(','),
+    ...assessment.entries.map((entry) => [
+      csvCell(entry.student.pin),
+      csvCell(entry.student.fullName),
+      csvCell(Number(entry.marks)),
+      csvCell(maxMarks),
+      csvCell(assessment.status),
+    ].join(',')),
+  ];
+  response.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  response.setHeader('Content-Disposition', `attachment; filename="marks-${assessment.id}.csv"`);
+  response.status(200).send(lines.join('\r\n'));
+});
 router.post('/teaching-assignments/:assignmentId/assessments', validateBody(createSchema), async (request, response) => {
   const assessment = await service.createAssessment({
     ...scope(request), teachingAssignmentId: request.params.assignmentId!, ...request.body,
