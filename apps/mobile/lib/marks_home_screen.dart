@@ -349,6 +349,7 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> {
                 token,
                 item['assessment_id'] as String,
                 (item['entries'] as List).cast<Map<String, dynamic>>(),
+                clientRequestId: item['idempotency_key'] as String,
               ));
           if (await _store.markSynced(draftId: draftId, userId: _userId)) synced++;
         } catch (error) {
