@@ -1,5 +1,9 @@
 // ignore_for_file: curly_braces_in_flow_control_structures, deprecated_member_use
+import 'dart:async' show TimeoutException;
+import 'dart:io' show HttpException, SocketException;
+
 import 'package:flutter/material.dart';
+import 'package:http/http.dart' show ClientException;
 import 'package:uuid/uuid.dart';
 
 import 'marks_draft_store.dart';
@@ -86,8 +90,12 @@ class _MarksHomeScreenState extends State<MarksHomeScreen> with WidgetsBindingOb
       widget.sessionController.runAuthenticated(action);
 
   bool _canUseCachedData(Object error) {
+    if (error is SessionExpiredException) return false;
     if (error is ApiException) return error.statusCode >= 500;
-    return error is Exception;
+    return error is SocketException ||
+        error is HttpException ||
+        error is TimeoutException ||
+        error is ClientException;
   }
 
   Future<void> _load() async {
