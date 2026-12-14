@@ -62,3 +62,4 @@ All resources are scoped to the authenticated college. Room branch links are val
 - [Roadmap](ROADMAP.md)
 - [Project checklist](docs/PROJECT_TODO.md)
 - [Architecture decisions](docs/architecture/DECISIONS.md)
+- [Gemini server configuration](docs/architecture/GEMINI_CONFIGURATION.md)
