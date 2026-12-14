@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'offline_cache_store.dart';
 import 'pams_api.dart';
 import 'pdf_export_helper.dart';
 import 'session_controller.dart';
@@ -25,8 +26,10 @@ class AllocationsScreen extends StatefulWidget {
 class _AllocationsScreenState extends State<AllocationsScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 2, vsync: this);
+  final _cache = OfflineCacheStore();
 
   bool _loading = true;
+  bool _showingCached = false;
   final bool _busy = false;
   String? _error;
   String? _notice;
@@ -56,6 +59,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
   @override
   void dispose() {
     _tabs.dispose();
+    _cache.close();
     super.dispose();
   }
 
@@ -96,7 +100,28 @@ class _AllocationsScreenState extends State<AllocationsScreen>
         final exams = await widget.api.listExamSessions(token);
 
         if (!mounted) return;
+        final userId = widget.user['id'] as String? ?? '';
+        if (userId.isNotEmpty) {
+          await _cache.put(
+            userId: userId,
+            key: 'allocations_snapshot',
+            payload: {
+              'branches': branches,
+              'selectedBranchId': branchId,
+              'sections': sections,
+              'selectedSectionId': sectionId,
+              'subjects': subjects,
+              'teachers': teachers,
+              'rooms': rooms,
+              'students': students,
+              'batches': batches,
+              'examSessions': exams,
+            },
+          );
+        }
+        if (!mounted) return;
         setState(() {
+          _showingCached = false;
           _branches = branches;
           _selectedBranchId = branchId;
           _sections = sections;
@@ -110,7 +135,38 @@ class _AllocationsScreenState extends State<AllocationsScreen>
         });
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      final userId = widget.user['id'] as String? ?? '';
+      final cached = userId.isNotEmpty
+          ? await _cache.get(userId, 'allocations_snapshot')
+          : null;
+      if (cached != null && mounted) {
+        final data = Map<String, dynamic>.from(cached['payload'] as Map);
+        setState(() {
+          _showingCached = true;
+          _branches = (data['branches'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _selectedBranchId = data['selectedBranchId'] as String?;
+          _sections = (data['sections'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _selectedSectionId = data['selectedSectionId'] as String?;
+          _subjects = (data['subjects'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _teachers = (data['teachers'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _rooms = (data['rooms'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _students = (data['students'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _batches = (data['batches'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _examSessions = (data['examSessions'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _notice =
+              'Offline mode: showing cached allocations (${cached['updatedAt']}).';
+        });
+      } else if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -140,6 +196,16 @@ class _AllocationsScreenState extends State<AllocationsScreen>
           ? const Center(child: CircularProgressIndicator())
           : Column(
               children: [
+                if (_showingCached)
+                  Container(
+                    width: double.infinity,
+                    color: const Color(0xFFFEF3C7),
+                    padding: const EdgeInsets.all(8),
+                    child: const Text(
+                      'Offline mode: displaying locally cached allocations.',
+                      style: TextStyle(color: Color(0xFF92400E)),
+                    ),
+                  ),
                 if (_error != null)
                   Container(
                     width: double.infinity,

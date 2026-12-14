@@ -42,6 +42,8 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
   final _marksStore = MarksDraftStore();
   int _pendingSyncCount = 0;
   int _blockedSyncCount = 0;
+  int _attendanceQueueCount = 0;
+  int _marksQueueCount = 0;
 
   @override
   void initState() {
@@ -70,10 +72,56 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
       setState(() {
         _pendingSyncCount = results[0] + results[2];
         _blockedSyncCount = results[1] + results[3];
+        _attendanceQueueCount = results[0] + results[1];
+        _marksQueueCount = results[2] + results[3];
       });
     } catch (_) {
       // Ignore if local SQLite is not initialized in unit tests.
     }
+  }
+
+  void _openSyncDestination() {
+    final attIndex =
+        widget.destinations.indexWhere((d) => d.id == 'attendance');
+    final marksIndex = widget.destinations.indexWhere((d) => d.id == 'marks');
+    if (_attendanceQueueCount > 0 && _marksQueueCount == 0 && attIndex >= 0) {
+      setState(() => _selectedIndex = attIndex);
+    } else if (_marksQueueCount > 0 &&
+        _attendanceQueueCount == 0 &&
+        marksIndex >= 0) {
+      setState(() => _selectedIndex = marksIndex);
+    } else if (attIndex >= 0 && marksIndex >= 0) {
+      showModalBottomSheet<void>(
+        context: context,
+        showDragHandle: true,
+        builder: (ctx) => SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.fact_check_outlined),
+                title: const Text('Attendance Sync Queue'),
+                subtitle: Text('$_attendanceQueueCount item(s)'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() => _selectedIndex = attIndex);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.grade_outlined),
+                title: const Text('Marks Sync Queue'),
+                subtitle: Text('$_marksQueueCount item(s)'),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  setState(() => _selectedIndex = marksIndex);
+                },
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    _refreshSyncStatus();
   }
 
   @override
@@ -101,7 +149,7 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
     return Material(
       color: hasConflict ? const Color(0xFFFEE2E2) : const Color(0xFFFEF3C7),
       child: InkWell(
-        onTap: _refreshSyncStatus,
+        onTap: _openSyncDestination,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
           child: Row(
@@ -128,7 +176,20 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
                   ),
                 ),
               ),
-              const Icon(Icons.refresh, size: 16),
+              TextButton(
+                onPressed: _openSyncDestination,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                child: const Text('Review'),
+              ),
+              IconButton(
+                tooltip: 'Refresh sync status',
+                onPressed: _refreshSyncStatus,
+                icon: const Icon(Icons.refresh, size: 16),
+                visualDensity: VisualDensity.compact,
+              ),
             ],
           ),
         ),
