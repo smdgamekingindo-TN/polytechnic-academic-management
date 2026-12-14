@@ -887,6 +887,326 @@ class PamsApi {
     );
   }
 
+  // Curriculums, Units, Topics & Question Papers
+  Future<List<Map<String, dynamic>>> listCurriculums(String token) async =>
+      _items(await _request('/curriculums', token: token), 'curriculums');
+
+  Future<List<Map<String, dynamic>>> listCurriculumSubjects(
+    String token,
+    String curriculumId,
+  ) async =>
+      _items(
+        await _request(
+          '/curriculums/${Uri.encodeComponent(curriculumId)}/subjects',
+          token: token,
+        ),
+        'subjects',
+      );
+
+  Future<List<Map<String, dynamic>>> listCurriculumUnits(
+    String token,
+    String subjectId,
+  ) async =>
+      _items(
+        await _request(
+          '/curriculum-subjects/${Uri.encodeComponent(subjectId)}/units',
+          token: token,
+        ),
+        'units',
+      );
+
+  Future<List<Map<String, dynamic>>> listCourseOutcomes(
+    String token,
+    String subjectId,
+  ) async =>
+      _items(
+        await _request(
+          '/curriculum-subjects/${Uri.encodeComponent(subjectId)}/course-outcomes',
+          token: token,
+        ),
+        'courseOutcomes',
+      );
+
+  Future<Map<String, dynamic>> createCourseOutcome(
+    String token,
+    String subjectId, {
+    required String code,
+    required String description,
+  }) async =>
+      (await _request(
+        '/curriculum-subjects/${Uri.encodeComponent(subjectId)}/course-outcomes',
+        token: token,
+        method: 'POST',
+        body: {'code': code, 'description': description},
+      ))['courseOutcome'] as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> listQuestionBank(
+    String token, {
+    String? subjectId,
+  }) async {
+    final query = subjectId == null
+        ? ''
+        : '?subjectId=${Uri.encodeQueryComponent(subjectId)}';
+    return _items(
+      await _request('/question-bank$query', token: token),
+      'questions',
+    );
+  }
+
+  Future<Map<String, dynamic>> createQuestionBankItem(
+    String token, {
+    required String subjectId,
+    String? unitId,
+    String? topicId,
+    String? courseOutcomeId,
+    required String questionType,
+    required String prompt,
+    List<String> options = const [],
+    required int marks,
+  }) async =>
+      (await _request('/question-bank', token: token, method: 'POST', body: {
+        'subjectId': subjectId,
+        if (unitId != null) 'unitId': unitId,
+        if (topicId != null) 'topicId': topicId,
+        if (courseOutcomeId != null) 'courseOutcomeId': courseOutcomeId,
+        'questionType': questionType,
+        'prompt': prompt,
+        'options': options,
+        'marks': marks,
+      }))['question'] as Map<String, dynamic>;
+
+  Future<void> deleteQuestionBankItem(String token, String questionId) async {
+    await _request('/question-bank/${Uri.encodeComponent(questionId)}',
+        token: token, method: 'DELETE');
+  }
+
+  Future<List<Map<String, dynamic>>> listPaperPatterns(String token) async =>
+      _items(await _request('/paper-patterns', token: token), 'patterns');
+
+  Future<Map<String, dynamic>> createPaperPattern(
+    String token, {
+    required String name,
+    required int totalMarks,
+    required int durationMinutes,
+    String? instructions,
+    required List<Map<String, dynamic>> sections,
+  }) async =>
+      (await _request('/paper-patterns', token: token, method: 'POST', body: {
+        'name': name,
+        'totalMarks': totalMarks,
+        'durationMinutes': durationMinutes,
+        if (instructions != null && instructions.isNotEmpty)
+          'instructions': instructions,
+        'sections': sections,
+      }))['pattern'] as Map<String, dynamic>;
+
+  Future<List<Map<String, dynamic>>> listQuestionPapers(
+    String token, {
+    String? subjectId,
+  }) async {
+    final query = subjectId == null
+        ? ''
+        : '?subjectId=${Uri.encodeQueryComponent(subjectId)}';
+    return _items(
+      await _request('/question-papers$query', token: token),
+      'papers',
+    );
+  }
+
+  Future<Map<String, dynamic>> createQuestionPaper(
+    String token, {
+    required String subjectId,
+    String? patternId,
+    required String title,
+    bool requiresHodApproval = false,
+  }) async =>
+      (await _request('/question-papers', token: token, method: 'POST', body: {
+        'subjectId': subjectId,
+        if (patternId != null) 'patternId': patternId,
+        'title': title,
+        'requiresHodApproval': requiresHodApproval,
+      }))['paper'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> generateQuestionPaper(
+    String token,
+    String paperId, {
+    List<String>? unitIds,
+    List<String>? topicIds,
+    required bool useAi,
+  }) async =>
+      (await _request(
+        '/question-papers/${Uri.encodeComponent(paperId)}/generate',
+        token: token,
+        method: 'POST',
+        body: {
+          if (unitIds != null) 'unitIds': unitIds,
+          if (topicIds != null) 'topicIds': topicIds,
+          'useAi': useAi,
+        },
+      ))['paper'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> addQuestionPaperVersion(
+    String token,
+    String paperId, {
+    required List<Map<String, dynamic>> items,
+    String? sourceCoverageNote,
+  }) async =>
+      (await _request(
+        '/question-papers/${Uri.encodeComponent(paperId)}/versions',
+        token: token,
+        method: 'POST',
+        body: {
+          'items': items,
+          if (sourceCoverageNote != null)
+            'sourceCoverageNote': sourceCoverageNote,
+        },
+      ))['paper'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> transitionQuestionPaper(
+    String token,
+    String paperId,
+    String action, // submit-review | approve | reject
+  ) async =>
+      (await _request(
+        '/question-papers/${Uri.encodeComponent(paperId)}/$action',
+        token: token,
+        method: 'POST',
+      ))['paper'] as Map<String, dynamic>;
+
+  // Admin Gemini AI Configuration
+  Future<Map<String, dynamic>> getAiConfiguration(String token) async =>
+      (await _request('/admin/ai-configuration', token: token))['configuration']
+          as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> saveAiConfiguration(
+    String token, {
+    String? apiKey,
+    required String model,
+    required bool enabled,
+  }) async =>
+      (await _request('/admin/ai-configuration',
+          token: token,
+          method: 'PUT',
+          body: {
+            if (apiKey != null && apiKey.isNotEmpty) 'apiKey': apiKey,
+            'model': model,
+            'enabled': enabled,
+          }))['configuration'] as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> testAiConfiguration(String token) =>
+      _request('/admin/ai-configuration/test', token: token, method: 'POST');
+
+  // Shared Academic Resources
+  Future<List<Map<String, dynamic>>> listResources(
+    String token, {
+    String? curriculumId,
+    String? branchId,
+    int? semester,
+    String? subjectId,
+    String? resourceType,
+    String? search,
+  }) async {
+    final params = <String>[];
+    if (curriculumId != null) params.add('curriculumId=$curriculumId');
+    if (branchId != null) params.add('branchId=$branchId');
+    if (semester != null) params.add('semester=$semester');
+    if (subjectId != null) params.add('subjectId=$subjectId');
+    if (resourceType != null) params.add('resourceType=$resourceType');
+    if (search != null && search.trim().isNotEmpty) {
+      params.add('search=${Uri.encodeQueryComponent(search.trim())}');
+    }
+    final query = params.isEmpty ? '' : '?${params.join('&')}';
+    return _items(
+        await _request('/resources$query', token: token), 'resources');
+  }
+
+  Future<Map<String, dynamic>> beginResourceUpload(
+    String token, {
+    String? curriculumId,
+    String? branchId,
+    String? subjectId,
+    String? unitId,
+    String? topicId,
+    int? semester,
+    required String resourceType,
+    required String title,
+    String? description,
+    required String fileName,
+    required String mimeType,
+    required int sizeBytes,
+  }) =>
+      _request('/resources/upload', token: token, method: 'POST', body: {
+        if (curriculumId != null) 'curriculumId': curriculumId,
+        if (branchId != null) 'branchId': branchId,
+        if (subjectId != null) 'subjectId': subjectId,
+        if (unitId != null) 'unitId': unitId,
+        if (topicId != null) 'topicId': topicId,
+        if (semester != null) 'semester': semester,
+        'resourceType': resourceType,
+        'title': title,
+        if (description != null && description.isNotEmpty)
+          'description': description,
+        'fileName': fileName,
+        'mimeType': mimeType,
+        'sizeBytes': sizeBytes,
+      });
+
+  Future<void> uploadResourceBytes(
+    String token,
+    String uploadUrl,
+    List<int> bytes,
+    String mimeType,
+  ) async {
+    final resolvedUrl = uploadUrl.startsWith('http')
+        ? uploadUrl
+        : '${baseUrl.replaceFirst(RegExp(r'/api/v1$'), '')}$uploadUrl';
+    final request = http.Request('PUT', Uri.parse(resolvedUrl))
+      ..headers['Content-Type'] = mimeType
+      ..bodyBytes = bytes;
+    if (!uploadUrl.startsWith('http')) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final streamed = await _client.send(request);
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException(res.statusCode, 'File upload failed (${res.statusCode}).');
+    }
+  }
+
+  Future<Map<String, dynamic>> completeResourceUpload(
+    String token,
+    String resourceId,
+  ) async =>
+      (await _request(
+        '/resources/${Uri.encodeComponent(resourceId)}/complete',
+        token: token,
+        method: 'POST',
+      ))['resource'] as Map<String, dynamic>;
+
+  Future<List<int>> downloadResourceBytes(
+    String token,
+    String resourceId,
+  ) async {
+    final info = await _request(
+      '/resources/${Uri.encodeComponent(resourceId)}/download',
+      token: token,
+    );
+    final url = info['url'] as String;
+    final resolvedUrl = url.startsWith('http')
+        ? url
+        : '${baseUrl.replaceFirst(RegExp(r'/api/v1$'), '')}$url';
+    final request = http.Request('GET', Uri.parse(resolvedUrl));
+    if (!url.startsWith('http')) {
+      request.headers['Authorization'] = 'Bearer $token';
+    }
+    final streamed = await _client.send(request);
+    final res = await http.Response.fromStream(streamed);
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw ApiException(res.statusCode, 'Download failed (${res.statusCode}).');
+    }
+    return res.bodyBytes;
+  }
+
   static List<Map<String, dynamic>> _items(
     Map<String, dynamic> response,
     String key,

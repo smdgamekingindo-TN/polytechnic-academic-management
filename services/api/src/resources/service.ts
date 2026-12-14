@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { mkdir, readFile, stat, writeFile } from 'node:fs/promises';
+import path from 'node:path';
 import { prisma } from '../db/prisma.js';
 
 const allowedMimeTypes = new Set([
@@ -19,11 +21,26 @@ function storageConfig() {
   const url = process.env.SUPABASE_URL?.replace(/\/$/, '');
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   const bucket = process.env.SUPABASE_STORAGE_BUCKET;
-  if (!url || !key || !bucket) throw new Error('Resource storage is not configured.');
+  if (!url || !key || !bucket) return null;
   return { url, key, bucket };
 }
+
+function localStorageDir(): string {
+  return process.env.LOCAL_RESOURCE_STORAGE_DIR ?? path.resolve(process.cwd(), 'storage', 'resources');
+}
+
+function localFilePath(objectPath: string): string {
+  const root = path.resolve(localStorageDir());
+  const target = path.resolve(root, objectPath);
+  if (!target.startsWith(root + path.sep)) {
+    throw new Error('Invalid resource path.');
+  }
+  return target;
+}
+
 async function storageRequest(path: string, init: RequestInit) {
   const config = storageConfig();
+  if (!config) throw new Error('Resource storage is not configured.');
   const response = await fetch(`${config.url}/storage/v1${path}`, {
     ...init,
     headers: { apikey: config.key, Authorization: `Bearer ${config.key}`, ...(init.headers ?? {}) },
@@ -103,9 +120,15 @@ export async function beginResourceUpload(input: {
   const config = storageConfig();
   const id = randomUUID();
   const objectPath = `${input.collegeId}/${id}/${input.fileName.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-  const signed = await storageRequest(`/object/upload/sign/${encodeURIComponent(config.bucket)}/${objectPath.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST' });
-  const signedUrl = typeof signed.signedURL === 'string' ? signed.signedURL : null;
-  if (!signedUrl) throw new Error('Storage provider did not return a signed upload URL.');
+  let uploadUrl: string;
+  if (config) {
+    const signed = await storageRequest(`/object/upload/sign/${encodeURIComponent(config.bucket)}/${objectPath.split('/').map(encodeURIComponent).join('/')}`, { method: 'POST' });
+    const signedUrl = typeof signed.signedURL === 'string' ? signed.signedURL : null;
+    if (!signedUrl) throw new Error('Storage provider did not return a signed upload URL.');
+    uploadUrl = signedUrl.startsWith('http') ? signedUrl : `${config.url}/storage/v1${signedUrl}`;
+  } else {
+    uploadUrl = `/api/v1/resources/${id}/local-file`;
+  }
   const resource = await prisma.academicResource.create({
     data: {
       id, collegeId: input.collegeId, uploadedById: input.userId, objectPath,
@@ -121,8 +144,43 @@ export async function beginResourceUpload(input: {
     },
     select: { id: true, objectPath: true, status: true },
   });
-  const uploadUrl = signedUrl.startsWith('http') ? signedUrl : `${config.url}/storage/v1${signedUrl}`;
   return { kind: 'OK' as const, resource, uploadUrl, method: 'PUT' as const, headers: { 'Content-Type': input.mimeType } };
+}
+
+export async function saveLocalResourceFile(input: {
+  collegeId: string; resourceId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[]; content: Buffer;
+}) {
+  const resource = await prisma.academicResource.findFirst({
+    where: {
+      id: input.resourceId, collegeId: input.collegeId, status: 'UPLOADING',
+      ...(input.role === 'ADMIN' ? {} : { OR: [{ branchId: null }, { branchId: { in: input.branchIds } }] }),
+    },
+    select: { id: true, objectPath: true },
+  });
+  if (!resource) return false;
+  const target = localFilePath(resource.objectPath);
+  await mkdir(path.dirname(target), { recursive: true });
+  await writeFile(target, input.content);
+  return true;
+}
+
+export async function readLocalResourceFile(input: {
+  collegeId: string; resourceId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[];
+}) {
+  const resource = await prisma.academicResource.findFirst({
+    where: {
+      id: input.resourceId, collegeId: input.collegeId, status: 'READY',
+      ...(input.role === 'ADMIN' ? {} : { OR: [{ branchId: null }, { branchId: { in: input.branchIds } }] }),
+    },
+    select: { objectPath: true, fileName: true, mimeType: true },
+  });
+  if (!resource) return null;
+  try {
+    const content = await readFile(localFilePath(resource.objectPath));
+    return { content, fileName: resource.fileName, mimeType: resource.mimeType };
+  } catch {
+    return null;
+  }
 }
 
 export async function completeResourceUpload(input: { collegeId: string; resourceId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[] }) {
@@ -135,10 +193,18 @@ export async function completeResourceUpload(input: { collegeId: string; resourc
   });
   if (!resource) return null;
   const config = storageConfig();
-  const exists = await fetch(`${config.url}/storage/v1/object/info/${encodeURIComponent(config.bucket)}/${resource.objectPath.split('/').map(encodeURIComponent).join('/')}`, {
-    headers: { apikey: config.key, Authorization: `Bearer ${config.key}` },
-  });
-  if (!exists.ok) return { kind: 'UPLOAD_NOT_FOUND' as const };
+  if (config) {
+    const exists = await fetch(`${config.url}/storage/v1/object/info/${encodeURIComponent(config.bucket)}/${resource.objectPath.split('/').map(encodeURIComponent).join('/')}`, {
+      headers: { apikey: config.key, Authorization: `Bearer ${config.key}` },
+    });
+    if (!exists.ok) return { kind: 'UPLOAD_NOT_FOUND' as const };
+  } else {
+    try {
+      await stat(localFilePath(resource.objectPath));
+    } catch {
+      return { kind: 'UPLOAD_NOT_FOUND' as const };
+    }
+  }
   const updated = await prisma.academicResource.update({
     where: { id: resource.id }, data: { status: 'READY' },
     select: { id: true, title: true, status: true },
@@ -152,10 +218,13 @@ export async function getResourceDownload(input: { collegeId: string; resourceId
       id: input.resourceId, collegeId: input.collegeId, status: 'READY',
       ...(input.role === 'ADMIN' ? {} : { OR: [{ branchId: null }, { branchId: { in: input.branchIds } }] }),
     },
-    select: { objectPath: true, fileName: true },
+    select: { id: true, objectPath: true, fileName: true },
   });
   if (!resource) return null;
   const config = storageConfig();
+  if (!config) {
+    return { url: `/api/v1/resources/${resource.id}/local-file`, fileName: resource.fileName };
+  }
   const signed = await storageRequest(`/object/sign/${encodeURIComponent(config.bucket)}/${resource.objectPath.split('/').map(encodeURIComponent).join('/')}`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 300 }),
   });

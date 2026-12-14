@@ -87,3 +87,9 @@ export async function testAiConfiguration(collegeId: string) {
   if (!response.ok) return { kind: 'PROVIDER_REJECTED' as const, status: response.status };
   return { kind: 'OK' as const, model: record.model };
 }
+
+export async function getCollegeGeminiCredentials(collegeId: string): Promise<{ apiKey: string; model: string } | null> {
+  const record = await prisma.collegeAiConfiguration.findUnique({ where: { collegeId } });
+  if (!record || !record.enabled) return null;
+  return { apiKey: decryptApiKey(record), model: record.model };
+}

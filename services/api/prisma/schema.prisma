@@ -261,6 +261,11 @@ model User {
   markCorrections MarkCorrection[]
   markSubmissions MarkSubmission[]
   uploadedResources AcademicResource[]
+  questionBankItems QuestionBankItem[]
+  paperPatterns     PaperPattern[]
+  questionPapersCreated QuestionPaper[] @relation("QuestionPaperCreatedBy")
+  questionPapersApproved QuestionPaper[] @relation("QuestionPaperApprovedBy")
+  questionPaperVersions QuestionPaperVersion[]
 
   @@index([collegeId, role])
   @@map("users")
@@ -622,6 +627,9 @@ model CurriculumSubject {
   curriculum   Curriculum        @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
   branch       Branch            @relation(fields: [branchId], references: [id], onDelete: Restrict)
   units        CurriculumUnit[]
+  courseOutcomes CourseOutcome[]
+  questionBankItems QuestionBankItem[]
+  questionPapers QuestionPaper[]
   resources    AcademicResource[]
 
   @@unique([curriculumId, branchId, semester, code])
@@ -739,4 +747,112 @@ model AcademicCalendarEvent {
   @@index([collegeId, startsOn, endsOn])
   @@index([academicYearId])
   @@map("academic_calendar_events")
+}
+
+enum QuestionType {
+  MCQ
+  SHORT
+  LONG
+}
+
+enum QuestionPaperStatus {
+  DRAFT
+  SUBMITTED_FOR_REVIEW
+  APPROVED
+  REJECTED
+}
+
+model CourseOutcome {
+  id                  String            @id @default(uuid()) @db.Uuid
+  curriculumSubjectId String            @db.Uuid @map("curriculum_subject_id")
+  code                String            @db.VarChar(20)
+  description         String            @db.VarChar(500)
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  subject             CurriculumSubject @relation(fields: [curriculumSubjectId], references: [id], onDelete: Cascade)
+  questions           QuestionBankItem[]
+
+  @@unique([curriculumSubjectId, code])
+  @@index([curriculumSubjectId])
+  @@map("course_outcomes")
+}
+
+model QuestionBankItem {
+  id                  String            @id @default(uuid()) @db.Uuid
+  collegeId           String            @db.Uuid @map("college_id")
+  curriculumSubjectId String            @db.Uuid @map("curriculum_subject_id")
+  unitId              String?           @db.Uuid @map("unit_id")
+  topicId             String?           @db.Uuid @map("topic_id")
+  courseOutcomeId     String?           @db.Uuid @map("course_outcome_id")
+  questionType        QuestionType      @map("question_type")
+  prompt              String
+  options             String[]          @default([])
+  marks               Int
+  createdById         String            @db.Uuid @map("created_by_id")
+  createdAt           DateTime          @default(now()) @map("created_at")
+  updatedAt           DateTime          @updatedAt @map("updated_at")
+  subject             CurriculumSubject @relation(fields: [curriculumSubjectId], references: [id], onDelete: Cascade)
+  courseOutcome       CourseOutcome?    @relation(fields: [courseOutcomeId], references: [id], onDelete: SetNull)
+  createdBy           User              @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@index([collegeId, curriculumSubjectId])
+  @@index([unitId, topicId])
+  @@map("question_bank_items")
+}
+
+model PaperPattern {
+  id              String          @id @default(uuid()) @db.Uuid
+  collegeId       String          @db.Uuid @map("college_id")
+  name            String          @db.VarChar(120)
+  totalMarks      Int             @map("total_marks")
+  durationMinutes Int             @map("duration_minutes")
+  instructions    String?         @db.VarChar(1000)
+  sectionsJson    Json            @map("sections_json")
+  createdById     String          @db.Uuid @map("created_by_id")
+  createdAt       DateTime        @default(now()) @map("created_at")
+  updatedAt       DateTime        @updatedAt @map("updated_at")
+  createdBy       User            @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  papers          QuestionPaper[]
+
+  @@index([collegeId])
+  @@map("paper_patterns")
+}
+
+model QuestionPaper {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  collegeId           String                 @db.Uuid @map("college_id")
+  curriculumSubjectId String                 @db.Uuid @map("curriculum_subject_id")
+  patternId           String?                @db.Uuid @map("pattern_id")
+  title               String                 @db.VarChar(160)
+  status              QuestionPaperStatus    @default(DRAFT)
+  requiresHodApproval Boolean                @default(false) @map("requires_hod_approval")
+  createdById         String                 @db.Uuid @map("created_by_id")
+  approvedById        String?                @db.Uuid @map("approved_by_id")
+  approvedAt          DateTime?              @map("approved_at")
+  createdAt           DateTime               @default(now()) @map("created_at")
+  updatedAt           DateTime               @updatedAt @map("updated_at")
+  subject             CurriculumSubject      @relation(fields: [curriculumSubjectId], references: [id], onDelete: Restrict)
+  pattern             PaperPattern?          @relation(fields: [patternId], references: [id], onDelete: SetNull)
+  createdBy           User                   @relation("QuestionPaperCreatedBy", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy          User?                  @relation("QuestionPaperApprovedBy", fields: [approvedById], references: [id], onDelete: SetNull)
+  versions            QuestionPaperVersion[]
+
+  @@index([collegeId, curriculumSubjectId])
+  @@map("question_papers")
+}
+
+model QuestionPaperVersion {
+  id                 String        @id @default(uuid()) @db.Uuid
+  questionPaperId    String        @db.Uuid @map("question_paper_id")
+  version            Int
+  itemsJson          Json          @map("items_json")
+  sourceCoverageNote String?       @db.VarChar(500) @map("source_coverage_note")
+  generatedWithAi    Boolean       @default(false) @map("generated_with_ai")
+  createdById        String        @db.Uuid @map("created_by_id")
+  createdAt          DateTime      @default(now()) @map("created_at")
+  paper              QuestionPaper @relation(fields: [questionPaperId], references: [id], onDelete: Cascade)
+  createdBy          User          @relation(fields: [createdById], references: [id], onDelete: Restrict)
+
+  @@unique([questionPaperId, version])
+  @@map("question_paper_versions")
 }

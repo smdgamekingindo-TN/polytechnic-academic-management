@@ -17,6 +17,8 @@ import 'auth_session_store.dart';
 import 'pams_api.dart';
 import 'pams_shell.dart';
 import 'pams_theme.dart';
+import 'question_papers_screen.dart';
+import 'resources_screen.dart';
 import 'session_controller.dart';
 import 'timetable_screen.dart';
 
@@ -225,6 +227,28 @@ class _PamsHomePageState extends State<PamsHomePage> {
         icon: Icons.calendar_view_week_outlined,
         selectedIcon: Icons.calendar_view_week,
         builder: (_) => TimetableScreen(
+          api: _api,
+          sessionController: _sessionController,
+          user: _user!,
+        ),
+      ),
+      WorkspaceDestination(
+        id: 'papers',
+        label: 'Papers',
+        icon: Icons.assignment_outlined,
+        selectedIcon: Icons.assignment,
+        builder: (_) => QuestionPapersScreen(
+          api: _api,
+          sessionController: _sessionController,
+          user: _user!,
+        ),
+      ),
+      WorkspaceDestination(
+        id: 'resources',
+        label: 'Resources',
+        icon: Icons.folder_shared_outlined,
+        selectedIcon: Icons.folder_shared,
+        builder: (_) => ResourcesScreen(
           api: _api,
           sessionController: _sessionController,
           user: _user!,

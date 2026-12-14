@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import { z } from 'zod';
 import { authenticate, requireRoles } from '../middleware/authentication.js';
 import { validateBody } from '../middleware/validation.js';
@@ -87,6 +87,31 @@ router.get('/resources/:resourceId/download', async (req, res) => {
     return;
   }
   res.status(200).json(result);
+});
+
+router.put('/resources/:resourceId/local-file', requireRoles('ADMIN', 'TEACHER'), express.raw({ type: '*/*', limit: '25mb' }), async (req, res) => {
+  const body = Buffer.isBuffer(req.body) ? req.body : Buffer.from(req.body ?? '');
+  const saved = await service.saveLocalResourceFile({
+    ...scope(req),
+    resourceId: req.params.resourceId!,
+    content: body,
+  });
+  if (!saved) {
+    res.status(404).json({ error: { code: 'RESOURCE_NOT_FOUND', message: 'The pending resource was not found.' } });
+    return;
+  }
+  res.status(200).json({ uploaded: true });
+});
+
+router.get('/resources/:resourceId/local-file', async (req, res) => {
+  const file = await service.readLocalResourceFile({ ...scope(req), resourceId: req.params.resourceId! });
+  if (!file) {
+    res.status(404).json({ error: { code: 'RESOURCE_NOT_FOUND', message: 'The resource file was not found.' } });
+    return;
+  }
+  res.setHeader('Content-Type', file.mimeType);
+  res.setHeader('Content-Disposition', `attachment; filename="${file.fileName.replace(/"/g, '')}"`);
+  res.status(200).send(file.content);
 });
 
 export { router as resourceRouter };
