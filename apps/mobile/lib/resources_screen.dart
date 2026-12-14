@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 
+import 'offline_cache_store.dart';
 import 'pams_api.dart';
 import 'session_controller.dart';
 
@@ -63,6 +64,7 @@ class ResourcesScreen extends StatefulWidget {
 
 class _ResourcesScreenState extends State<ResourcesScreen> {
   final _searchCtrl = TextEditingController();
+  final _cache = OfflineCacheStore();
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -89,6 +91,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
   @override
   void dispose() {
     _searchCtrl.dispose();
+    _cache.close();
     super.dispose();
   }
 
@@ -113,6 +116,16 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           search: _searchCtrl.text,
         );
         if (!mounted) return;
+        final userId = widget.user['id'] as String? ?? 'anon';
+        await _cache.put(
+          userId: userId,
+          key: 'resources_snapshot',
+          payload: {
+            'curriculums': curriculums,
+            'branches': branches,
+            'resources': resources,
+          },
+        );
         setState(() {
           _curriculums = curriculums;
           _branches = branches;
@@ -120,7 +133,19 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         });
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      final userId = widget.user['id'] as String? ?? 'anon';
+      final cached = await _cache.get(userId, 'resources_snapshot');
+      if (cached != null && mounted) {
+        final payload = Map<String, dynamic>.from(cached['payload'] as Map);
+        setState(() {
+          _curriculums = (payload['curriculums'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _branches = (payload['branches'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _resources = (payload['resources'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _notice = 'Offline mode: showing cached academic resources.';
+        });
+      } else if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

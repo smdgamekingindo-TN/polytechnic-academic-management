@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 
+import 'offline_cache_store.dart';
 import 'pams_api.dart';
 import 'pdf_export_helper.dart';
 import 'session_controller.dart';
@@ -44,6 +45,7 @@ class TimetableScreen extends StatefulWidget {
 class _TimetableScreenState extends State<TimetableScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 3, vsync: this);
+  final _cache = OfflineCacheStore();
 
   bool _loading = true;
   bool _busy = false;
@@ -80,6 +82,7 @@ class _TimetableScreenState extends State<TimetableScreen>
   @override
   void dispose() {
     _tabs.dispose();
+    _cache.close();
     super.dispose();
   }
 
@@ -129,6 +132,24 @@ class _TimetableScreenState extends State<TimetableScreen>
         }
 
         if (!mounted) return;
+        final userId = widget.user['id'] as String? ?? 'anon';
+        await _cache.put(
+          userId: userId,
+          key: 'timetable_snapshot_${sectionId ?? 'none'}',
+          payload: {
+            'branches': branches,
+            'assignments': assignments,
+            'teachers': teachers,
+            'rooms': rooms,
+            'days': days,
+            'slots': slots,
+            'unavailability': unavailability,
+            'sections': sections,
+            'versions': versions,
+            'detail': detail,
+            'validation': validation,
+          },
+        );
         setState(() {
           _branches = branches;
           _assignments = assignments;
@@ -147,7 +168,34 @@ class _TimetableScreenState extends State<TimetableScreen>
         });
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      final userId = widget.user['id'] as String? ?? 'anon';
+      final cached = await _cache.get(
+        userId,
+        'timetable_snapshot_${_selectedSectionId ?? 'none'}',
+      );
+      if (cached != null && mounted) {
+        final payload = Map<String, dynamic>.from(cached['payload'] as Map);
+        setState(() {
+          _branches = (payload['branches'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _assignments = (payload['assignments'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _teachers = (payload['teachers'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _rooms = (payload['rooms'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _scheduleDays = (payload['days'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _periodSlots = (payload['slots'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _unavailability = (payload['unavailability'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _sections = (payload['sections'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _versions = (payload['versions'] as List<dynamic>).cast<Map<String, dynamic>>();
+          _activeTimetable = payload['detail'] == null
+              ? null
+              : Map<String, dynamic>.from(payload['detail'] as Map);
+          _validation = payload['validation'] == null
+              ? null
+              : Map<String, dynamic>.from(payload['validation'] as Map);
+          _notice = 'Offline mode: showing cached timetable.';
+        });
+      } else if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

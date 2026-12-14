@@ -42,11 +42,11 @@
 - [ ] Add dependency/secret scanning where practical.
 
 ### Flutter app
-- [ ] Establish feature-first folder structure and navigation.
-- [ ] Add app theme, typography and reusable UI components.
-- [ ] Add loading, empty, error and offline states.
-- [ ] Add environment configuration for dev/staging/production.
-- [ ] Add unit and widget test conventions.
+- [x] Establish feature-first folder structure and navigation.
+- [x] Add app theme, typography and reusable UI components.
+- [x] Add loading, empty, error and offline states.
+- [x] Add environment configuration for dev/staging/production.
+- [x] Add unit and widget test conventions.
 
 ### API
 - [x] Create TypeScript + Express workspace under `services/api`.
@@ -64,13 +64,13 @@
 - [ ] Define UUID IDs, foreign keys, uniqueness constraints and indexes.
 - [ ] Configure PostgreSQL dev/test environments.
 - [ ] Add Prisma schema and initial migrations.
-- [ ] Model college, branches, academic years, semesters and sections.
-- [ ] Model students, teachers, users, roles and permissions.
-- [ ] Model subjects, faculty assignments, rooms, labs and equipment.
-- [ ] Model timetable versions, exams, questions, marks and attendance.
-- [ ] Model audit events and sync operations.
-- [ ] Implement authentication and secure token lifecycle.
-- [ ] Enforce role/department/class/subject permissions on the server.
+- [x] Model college, branches, academic years, semesters and sections.
+- [x] Model students, teachers, users, roles and permissions.
+- [x] Model subjects, faculty assignments, rooms, labs and equipment.
+- [x] Model timetable versions, exams, questions, marks and attendance.
+- [x] Model audit events and sync operations.
+- [x] Implement authentication and secure token lifecycle.
+- [x] Enforce role/department/class/subject permissions on the server.
 - [ ] Test allowed and denied access for every role.
 - [ ] Use synthetic seed data only.
 
@@ -95,33 +95,33 @@
 
 ## Phase 4 — College information setup
 
-- [ ] Branch and branch-code management.
-- [ ] Academic year, year, semester and section management.
-- [ ] Student create/view/edit workflows and validation.
-- [ ] Teacher profiles and department management.
-- [ ] Subject and subject-code management.
-- [ ] Theory/practical subject types and faculty assignments.
-- [ ] Classroom/lab, capacity and equipment management.
-- [ ] Working days, periods, breaks and academic calendar.
-- [ ] Bulk import with column mapping, preview, validation and error report.
-- [ ] Authorized export and duplicate detection.
+- [x] Branch and branch-code management.
+- [x] Academic year, year, semester and section management.
+- [x] Student create/view/edit workflows and validation.
+- [x] Teacher profiles and department management.
+- [x] Subject and subject-code management.
+- [x] Theory/practical subject types and faculty assignments.
+- [x] Classroom/lab, capacity and equipment management.
+- [x] Working days, periods, breaks and academic calendar.
+- [x] Bulk import with column mapping, preview, validation and error report.
+- [x] Authorized export and duplicate detection.
 - [ ] Audit history and offline-safe workflows.
 
 **Exit gate:** Admin/HOD can configure a synthetic college dataset, import it and verify synchronized records.
 
 ## Phase 5 — Automatic weekly timetable
 
-- [ ] Finalize timetable constraints and scheduling data model.
-- [ ] Capture teacher, section, room and lab availability.
-- [ ] Allocate theory periods automatically.
-- [ ] Allocate lab periods with required consecutive slots.
-- [ ] Prevent teacher, section, room and lab conflicts.
-- [ ] Validate capacity, equipment and availability.
-- [ ] Explain unscheduled periods and constraint failures.
-- [ ] Allow authorized manual adjustments and regeneration.
-- [ ] Version, review and publish timetables.
-- [ ] Show theory and practical sessions together in one weekly timetable.
-- [ ] Add print/PDF export.
+- [x] Finalize timetable constraints and scheduling data model.
+- [x] Capture teacher, section, room and lab availability.
+- [x] Allocate theory periods automatically.
+- [x] Allocate lab periods with required consecutive slots.
+- [x] Prevent teacher, section, room and lab conflicts.
+- [x] Validate capacity, equipment and availability.
+- [x] Explain unscheduled periods and constraint failures.
+- [x] Allow authorized manual adjustments and regeneration.
+- [x] Version, review and publish timetables.
+- [x] Show theory and practical sessions together in one weekly timetable.
+- [x] Add print/PDF export.
 - [ ] Test normal, constrained and impossible scheduling cases.
 
 **Exit gate:** Timetables have no hard conflicts, or the system clearly reports why a valid schedule cannot be produced.
