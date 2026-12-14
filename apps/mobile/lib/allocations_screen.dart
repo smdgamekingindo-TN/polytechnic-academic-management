@@ -246,6 +246,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('alloc_branch_$_selectedBranchId'),
                 initialValue: _selectedBranchId,
                 decoration: const InputDecoration(labelText: 'Branch'),
                 items: [
@@ -265,6 +266,7 @@ class _AllocationsScreenState extends State<AllocationsScreen>
             SizedBox(
               width: 240,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('alloc_section_$_selectedSectionId'),
                 initialValue: _selectedSectionId,
                 decoration: const InputDecoration(labelText: 'Section'),
                 items: [

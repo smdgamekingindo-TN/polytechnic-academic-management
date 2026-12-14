@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'sync_status_bus.dart';
+
 /// Durable, account-scoped local storage for marks drafts and pending uploads.
 ///
 /// The server remains authoritative. A draft is marked synced only after the
@@ -242,7 +244,7 @@ class MarksDraftStore {
   }) async {
     final db = await database;
     final now = DateTime.now().toUtc().toIso8601String();
-    return db.transaction((tx) async {
+    final id = await db.transaction((tx) async {
       final rows = await tx.query(
         'marks_drafts',
         where: 'id = ? AND user_id = ? AND status = ?',
@@ -292,6 +294,8 @@ class MarksDraftStore {
       }
       return draftId;
     });
+    SyncStatusBus.notify();
+    return id;
   }
 
   Future<List<Map<String, dynamic>>> queuedForUser(String userId) async {
@@ -364,6 +368,7 @@ class MarksDraftStore {
         },
         where: "draft_id = ? AND user_id = ? AND state = 'queued'",
         whereArgs: [draftId, userId]);
+    SyncStatusBus.notify();
   }
 
   Future<bool> retryBlocked(
@@ -377,6 +382,7 @@ class MarksDraftStore {
         },
         where: "draft_id = ? AND user_id = ? AND state = 'blocked'",
         whereArgs: [draftId, userId]);
+    if (changed == 1) SyncStatusBus.notify();
     return changed == 1;
   }
 
@@ -388,13 +394,14 @@ class MarksDraftStore {
       where: "draft_id = ? AND user_id = ? AND state = 'blocked'",
       whereArgs: [draftId, userId],
     );
+    if (changed == 1) SyncStatusBus.notify();
     return changed == 1;
   }
 
   Future<bool> markSynced(
       {required String draftId, required String userId}) async {
     final db = await database;
-    return db.transaction((tx) async {
+    final ok = await db.transaction((tx) async {
       final now = DateTime.now().toUtc().toIso8601String();
       final changed = await tx.update(
           'marks_drafts',
@@ -417,6 +424,8 @@ class MarksDraftStore {
       }
       return changed == 1;
     });
+    if (ok) SyncStatusBus.notify();
+    return ok;
   }
 
   Future<void> close() async {

@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
+import 'sync_status_bus.dart';
+
 /// Durable local storage for teacher attendance drafts.
 ///
 /// Drafts are scoped to a user. Authentication credentials are never stored
@@ -177,7 +179,7 @@ class AttendanceDraftStore {
     final now = DateTime.now().toUtc().toIso8601String();
     final payload = jsonEncode(records);
     final requestKey = idempotencyKey ?? id;
-    return db.transaction((transaction) async {
+    final queuedId = await db.transaction((transaction) async {
       final existingDraft = await transaction.query(
         'attendance_drafts',
         columns: ['id', 'status'],
@@ -252,6 +254,8 @@ class AttendanceDraftStore {
       }
       return draftId;
     });
+    SyncStatusBus.notify();
+    return queuedId;
   }
 
   Future<List<Map<String, dynamic>>> queuedOutboxForUser(String userId) async {
@@ -314,6 +318,7 @@ class AttendanceDraftStore {
         },
         where: 'draft_id = ? AND user_id = ? AND state = ?',
         whereArgs: [draftId, userId, 'blocked']);
+    if (changed == 1) SyncStatusBus.notify();
     return changed == 1;
   }
 
@@ -326,6 +331,7 @@ class AttendanceDraftStore {
       where: 'draft_id = ? AND user_id = ? AND state = ?',
       whereArgs: [draftId, userId, 'blocked'],
     );
+    if (changed == 1) SyncStatusBus.notify();
     return changed == 1;
   }
 
@@ -353,6 +359,7 @@ class AttendanceDraftStore {
         },
         where: 'draft_id = ? AND user_id = ? AND state = ?',
         whereArgs: [draftId, userId, 'queued']);
+    SyncStatusBus.notify();
   }
 
   /// Returns false when the draft is not pending or does not belong to user.
@@ -362,7 +369,7 @@ class AttendanceDraftStore {
     required String serverSessionId,
   }) async {
     final db = await database;
-    return db.transaction((transaction) async {
+    final ok = await db.transaction((transaction) async {
       final now = DateTime.now().toUtc().toIso8601String();
       final changed = await transaction.update(
         'attendance_drafts',
@@ -388,6 +395,8 @@ class AttendanceDraftStore {
       }
       return changed == 1;
     });
+    if (ok) SyncStatusBus.notify();
+    return ok;
   }
 
   Future<void> _createOfflineCacheTables(DatabaseExecutor db) async {

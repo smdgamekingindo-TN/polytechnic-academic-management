@@ -357,6 +357,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         SizedBox(
           width: 220,
           child: DropdownButtonFormField<String>(
+            key: ValueKey('reports_branch_$_selectedBranchId'),
             initialValue: _selectedBranchId,
             decoration: const InputDecoration(labelText: 'Branch'),
             items: [
@@ -378,6 +379,7 @@ class _ReportsScreenState extends State<ReportsScreen>
         SizedBox(
           width: 220,
           child: DropdownButtonFormField<String>(
+            key: ValueKey('reports_section_$_selectedSectionId'),
             initialValue: _selectedSectionId,
             decoration: const InputDecoration(labelText: 'Section'),
             items: [
@@ -489,6 +491,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: 260,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('reports_assignment_$_selectedAssignmentId'),
                 initialValue: _selectedAssignmentId,
                 decoration:
                     const InputDecoration(labelText: 'Subject Assignment'),
@@ -613,6 +616,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: 260,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('reports_student_$_selectedStudentId'),
                 initialValue: _selectedStudentId,
                 decoration: const InputDecoration(labelText: 'Student'),
                 items: [
@@ -797,6 +801,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: 220,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('reports_year_$_selectedYearId'),
                 initialValue: _selectedYearId,
                 decoration: const InputDecoration(labelText: 'Academic Year'),
                 items: [
@@ -816,6 +821,7 @@ class _ReportsScreenState extends State<ReportsScreen>
             SizedBox(
               width: 220,
               child: DropdownButtonFormField<String>(
+                key: ValueKey('reports_semester_$_selectedSemesterId'),
                 initialValue: _selectedSemesterId,
                 decoration: const InputDecoration(labelText: 'Semester'),
                 items: [

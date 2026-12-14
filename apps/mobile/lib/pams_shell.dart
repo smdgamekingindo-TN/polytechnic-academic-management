@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 
 import 'attendance_draft_store.dart';
 import 'marks_draft_store.dart';
+import 'sync_status_bus.dart';
 
 class WorkspaceDestination {
   const WorkspaceDestination({
@@ -48,11 +49,17 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
   @override
   void initState() {
     super.initState();
+    SyncStatusBus.revision.addListener(_onSyncRevisionChanged);
+    _refreshSyncStatus();
+  }
+
+  void _onSyncRevisionChanged() {
     _refreshSyncStatus();
   }
 
   @override
   void dispose() {
+    SyncStatusBus.revision.removeListener(_onSyncRevisionChanged);
     _attendanceStore.close();
     _marksStore.close();
     super.dispose();

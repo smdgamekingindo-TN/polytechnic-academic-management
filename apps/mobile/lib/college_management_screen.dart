@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'csv_helper.dart';
+import 'offline_cache_store.dart';
 import 'pams_api.dart';
 import 'pdf_export_helper.dart';
 import 'session_controller.dart';
@@ -31,8 +32,10 @@ class CollegeManagementScreen extends StatefulWidget {
 class _CollegeManagementScreenState extends State<CollegeManagementScreen>
     with SingleTickerProviderStateMixin {
   late final TabController _tabs = TabController(length: 5, vsync: this);
+  final _cache = OfflineCacheStore();
 
   bool _loading = true;
+  bool _showingCached = false;
   String? _error;
   String? _statusMessage;
 
@@ -66,6 +69,7 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
   @override
   void dispose() {
     _tabs.dispose();
+    _cache.close();
     super.dispose();
   }
 
@@ -132,7 +136,17 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
       });
 
       if (!mounted) return;
+      final userId = widget.user['id'] as String? ?? '';
+      if (userId.isNotEmpty) {
+        await _cache.put(
+          userId: userId,
+          key: 'college_snapshot',
+          payload: results,
+        );
+      }
+      if (!mounted) return;
       setState(() {
+        _showingCached = false;
         _college = results['college'] as Map<String, dynamic>;
         _calendarEvents = results['calendar'] as List<Map<String, dynamic>>;
         _branches = results['branches'] as List<Map<String, dynamic>>;
@@ -154,7 +168,50 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
         _students = results['students'] as List<Map<String, dynamic>>;
       });
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      final userId = widget.user['id'] as String? ?? '';
+      final cached = userId.isNotEmpty
+          ? await _cache.get(userId, 'college_snapshot')
+          : null;
+      if (cached != null && mounted) {
+        final data = Map<String, dynamic>.from(cached['payload'] as Map);
+        setState(() {
+          _showingCached = true;
+          _college = data['college'] == null
+              ? null
+              : Map<String, dynamic>.from(data['college'] as Map);
+          _calendarEvents = (data['calendar'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _branches = (data['branches'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _academicYears = (data['years'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _subjects = (data['subjects'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _teachers = (data['teachers'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _assignments = (data['assignments'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _rooms = (data['rooms'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _users = (data['users'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _selectedAcademicYearId = data['yearId'] as String?;
+          _selectedBranchId = data['branchId'] as String?;
+          _semesters = (data['semesters'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          _sections = (data['sections'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+          if (_selectedSectionId == null ||
+              !_sections.any((s) => s['id'] == _selectedSectionId)) {
+            _selectedSectionId =
+                _sections.isNotEmpty ? _sections.first['id'] as String : null;
+          }
+          _students = (data['students'] as List<dynamic>? ?? const [])
+              .cast<Map<String, dynamic>>();
+        });
+      } else if (mounted) {
+        setState(() => _error = e.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -237,21 +294,37 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
                     ),
                   ),
                 )
-              : TabBarView(
-                  controller: _tabs,
+              : Column(
                   children: [
-                    _buildOverviewTab(),
-                    _buildStructureTab(),
-                    _buildFacultySubjectsTab(),
-                    _buildStudentsRoomsTab(),
-                    _ImportExportTab(
-                      api: widget.api,
-                      runAuth: _runAuth,
-                      academicYears: _academicYears,
-                      sections: _sections,
-                      isAdmin: _isAdmin,
-                      onCompleted: _loadAll,
-                      onMessage: _showSnack,
+                    if (_showingCached)
+                      Container(
+                        width: double.infinity,
+                        color: const Color(0xFFFEF3C7),
+                        padding: const EdgeInsets.all(8),
+                        child: const Text(
+                          'Offline mode: displaying locally cached college data (read-only).',
+                          style: TextStyle(color: Color(0xFF92400E)),
+                        ),
+                      ),
+                    Expanded(
+                      child: TabBarView(
+                        controller: _tabs,
+                        children: [
+                          _buildOverviewTab(),
+                          _buildStructureTab(),
+                          _buildFacultySubjectsTab(),
+                          _buildStudentsRoomsTab(),
+                          _ImportExportTab(
+                            api: widget.api,
+                            runAuth: _runAuth,
+                            academicYears: _academicYears,
+                            sections: _sections,
+                            isAdmin: _isAdmin,
+                            onCompleted: _loadAll,
+                            onMessage: _showSnack,
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
