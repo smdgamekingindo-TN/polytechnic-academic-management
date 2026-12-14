@@ -8,3 +8,4 @@ fi
 
 cd "$(dirname "$0")/.."
 flutter create --platforms=android --org edu.pams .
+bash tool/apply_branding.sh
