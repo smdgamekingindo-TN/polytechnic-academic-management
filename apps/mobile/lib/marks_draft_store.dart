@@ -24,7 +24,7 @@ class MarksDraftStore {
     final db = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 2,
+        version: 3,
         onCreate: (db, _) async {
           await db.execute('''
             CREATE TABLE marks_drafts (
@@ -59,6 +59,15 @@ class MarksDraftStore {
           await db.execute(
             'CREATE INDEX marks_outbox_user_state ON marks_outbox(user_id, state)',
           );
+          await db.execute('''
+            CREATE TABLE marks_data_cache (
+              user_id TEXT NOT NULL,
+              cache_key TEXT NOT NULL,
+              payload_json TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              PRIMARY KEY(user_id, cache_key)
+            )
+          ''');
         },
         onUpgrade: (db, oldVersion, newVersion) async {
           if (oldVersion < 2) {
@@ -72,11 +81,57 @@ class MarksDraftStore {
               )
             ''');
           }
+          if (oldVersion < 3) {
+            await db.execute('''
+              CREATE TABLE marks_data_cache (
+                user_id TEXT NOT NULL,
+                cache_key TEXT NOT NULL,
+                payload_json TEXT NOT NULL,
+                updated_at TEXT NOT NULL,
+                PRIMARY KEY(user_id, cache_key)
+              )
+            ''');
+          }
         },
       ),
     );
     _database = db;
     return db;
+  }
+
+  /// Stores an account-scoped snapshot of server data for offline reading.
+  Future<void> cacheSnapshot({
+    required String userId,
+    required String cacheKey,
+    required Object payload,
+  }) async {
+    final now = DateTime.now().toUtc().toIso8601String();
+    await (await database).insert(
+      'marks_data_cache',
+      {
+        'user_id': userId,
+        'cache_key': cacheKey,
+        'payload_json': jsonEncode(payload),
+        'updated_at': now,
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  /// Returns null when this account has never cached the requested snapshot.
+  Future<dynamic> cachedSnapshot({
+    required String userId,
+    required String cacheKey,
+  }) async {
+    final rows = await (await database).query(
+      'marks_data_cache',
+      columns: ['payload_json'],
+      where: 'user_id = ? AND cache_key = ?',
+      whereArgs: [userId, cacheKey],
+      limit: 1,
+    );
+    if (rows.isEmpty) return null;
+    return jsonDecode(rows.single['payload_json']! as String);
   }
 
   void _validateEntries(List<Map<String, dynamic>> entries, double maxMarks) {
