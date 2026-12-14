@@ -20,6 +20,7 @@ const createSchema = z.object({
   assessmentDate: dateSchema.optional(),
 });
 const marksSchema = z.object({
+  clientRequestId: z.string().uuid().optional(),
   entries: z.array(z.object({
     studentId: z.string().uuid(),
     marks: z.number().min(0).max(999999.99),
@@ -45,17 +46,18 @@ router.post('/teaching-assignments/:assignmentId/assessments', validateBody(crea
   response.status(201).json({ assessment });
 });
 router.put('/assessments/:assessmentId/marks', validateBody(marksSchema), async (request, response) => {
-  const result = await service.saveMarks({ ...scope(request), assessmentId: request.params.assessmentId!, entries: request.body.entries });
+  const result = await service.saveMarks({ ...scope(request), assessmentId: request.params.assessmentId!, entries: request.body.entries, ...(request.body.clientRequestId ? { clientRequestId: request.body.clientRequestId } : {}) });
   if (result.kind === 'NOT_FOUND') { response.status(404).json({ error: { code: 'ASSESSMENT_NOT_FOUND', message: 'The assessment was not found in your accessible scope.' } }); return; }
   const errors: Record<string, { status: number; code: string; message: string }> = {
     LOCKED: { status: 409, code: 'ASSESSMENT_FINALIZED', message: 'Finalized assessments cannot be edited.' },
+    IDEMPOTENCY_CONFLICT: { status: 409, code: 'MARKS_IDEMPOTENCY_CONFLICT', message: 'This request key was already used for a different marks submission.' },
     DUPLICATE_STUDENTS: { status: 400, code: 'DUPLICATE_MARK_STUDENTS', message: 'A student can appear only once in a marks submission.' },
     INVALID_MARKS: { status: 400, code: 'MARKS_OUT_OF_RANGE', message: 'Marks must be between zero and the assessment maximum.' },
     INVALID_REASON: { status: 400, code: 'INVALID_CORRECTION_REASON', message: 'A correction reason must contain at least three characters.' },
     STUDENT_OUTSIDE_SECTION: { status: 400, code: 'STUDENT_OUTSIDE_SECTION', message: 'Every student must be enrolled in the assigned section.' },
   };
   if (result.kind !== 'OK') { const error = errors[result.kind]!; response.status(error.status).json({ error: { code: error.code, message: error.message } }); return; }
-  response.status(200).json({ saved: request.body.entries.length });
+  response.status(200).json({ saved: request.body.entries.length, ...(result.kind === 'REPLAYED' ? { replayed: true } : {}) });
 });
 router.post('/assessments/:assessmentId/finalize', requireRoles('ADMIN', 'HOD'), async (request, response) => {
   const result = await service.finalizeAssessment({
