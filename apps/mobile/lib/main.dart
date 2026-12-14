@@ -1322,6 +1322,100 @@ class _AttendanceHomeState extends State<AttendanceHome> with WidgetsBindingObse
                           ],
                         ))),
                 const SizedBox(height: 18),
+                Text('Sync queue',
+                    style: Theme.of(context)
+                        .textTheme
+                        .titleMedium
+                        ?.copyWith(fontWeight: FontWeight.bold)),
+                const SizedBox(height: 8),
+                if (_queuedSyncCount > 0 || _syncingOutbox)
+                  Card(
+                    child: ListTile(
+                      leading: _syncingOutbox
+                          ? const SizedBox(
+                              width: 22,
+                              height: 22,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.cloud_upload_outlined),
+                      title: Text(_syncingOutbox
+                          ? 'Synchronizing attendance'
+                          : '$_queuedSyncCount attendance submission(s) waiting'),
+                      subtitle: const Text(
+                        'Queued registers are retried with their original submission IDs.',
+                      ),
+                      trailing: TextButton(
+                        onPressed: _syncingOutbox ? null : _syncPendingOutbox,
+                        child: const Text('Sync now'),
+                      ),
+                    ),
+                  ),
+                if (_blockedSyncCount > 0) ...[
+                  Card(
+                    color: Theme.of(context).colorScheme.errorContainer,
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Needs review · $_blockedSyncCount',
+                            style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: Theme.of(context).colorScheme.onErrorContainer,
+                                ),
+                          ),
+                          const SizedBox(height: 4),
+                          const Text(
+                            'These submissions were rejected or blocked. Review the reason before retrying. Removing an entry keeps its local draft.',
+                          ),
+                          const SizedBox(height: 8),
+                          ..._blockedOutbox.map((item) {
+                            final draftId = item['draft_id'] as String;
+                            final date = (item['attendance_date'] as String? ?? '')
+                                .split('T').first;
+                            final reason = item['last_error'] as String? ??
+                                'No server reason was recorded.';
+                            return Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(date, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  Text(reason),
+                                  Wrap(
+                                    spacing: 8,
+                                    children: [
+                                      TextButton.icon(
+                                        onPressed: _syncingOutbox
+                                            ? null
+                                            : () => _retryBlockedSubmission(draftId),
+                                        icon: const Icon(Icons.refresh),
+                                        label: const Text('Retry exact submission'),
+                                      ),
+                                      TextButton.icon(
+                                        onPressed: _syncingOutbox
+                                            ? null
+                                            : () => _confirmDiscardBlockedSubmission(draftId),
+                                        icon: const Icon(Icons.delete_outline),
+                                        label: const Text('Remove queue entry'),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                if (_queuedSyncCount == 0 && _blockedSyncCount == 0 && !_syncingOutbox)
+                  const _MessageCard(
+                    text: 'No attendance submissions are waiting to sync.',
+                  ),
+                const SizedBox(height: 18),
                 Text('Saved registers',
                     style: Theme.of(context)
                         .textTheme
