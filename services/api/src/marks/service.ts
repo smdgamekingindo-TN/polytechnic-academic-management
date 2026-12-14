@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { prisma } from '../db/prisma.js';
 
 type Role = 'ADMIN' | 'HOD' | 'TEACHER';
@@ -77,13 +78,38 @@ export async function createAssessment(input: {
 
 export async function saveMarks(input: {
   collegeId: string; role: Role; branchIds: string[]; teacherId?: string | null; userId: string;
-  assessmentId: string; entries: MarkInput[];
+  assessmentId: string; entries: MarkInput[]; clientRequestId?: string;
 }) {
   const assessment = await prisma.assessment.findFirst({
     where: { id: input.assessmentId, teachingAssignment: assignmentScope(input) },
     select: { id: true, status: true, maxMarks: true, teachingAssignment: { select: { sectionId: true } } },
   });
   if (!assessment) return { kind: 'NOT_FOUND' as const };
+
+  const payloadHash = createHash('sha256')
+    .update(JSON.stringify(input.entries
+      .map(entry => ({
+        studentId: entry.studentId,
+        marks: entry.marks,
+        ...(entry.reason ? { reason: entry.reason.trim() } : {}),
+      }))
+      .sort((a, b) => a.studentId.localeCompare(b.studentId))))
+    .digest('hex');
+
+  if (input.clientRequestId) {
+    const existing = await prisma.markSubmission.findUnique({
+      where: { clientRequestId: input.clientRequestId },
+      select: { assessmentId: true, submittedById: true, payloadHash: true },
+    });
+    if (existing) {
+      return existing.assessmentId === input.assessmentId &&
+          existing.submittedById === input.userId &&
+          existing.payloadHash === payloadHash
+        ? { kind: 'REPLAYED' as const }
+        : { kind: 'IDEMPOTENCY_CONFLICT' as const };
+    }
+  }
+
   if (assessment.status !== 'DRAFT') return { kind: 'LOCKED' as const };
   if (new Set(input.entries.map(entry => entry.studentId)).size !== input.entries.length) return { kind: 'DUPLICATE_STUDENTS' as const };
   const maxMarks = Number(assessment.maxMarks);
@@ -106,23 +132,50 @@ export async function saveMarks(input: {
     return { kind: 'INVALID_REASON' as const };
   }
 
-  await prisma.$transaction(async tx => {
-    for (const entry of input.entries) {
-      const existing = await tx.markEntry.findUnique({
-        where: { assessmentId_studentId: { assessmentId: assessment.id, studentId: entry.studentId } },
-        select: { id: true, marks: true },
-      });
-      if (!existing) {
-        await tx.markEntry.create({ data: { assessmentId: assessment.id, studentId: entry.studentId, marks: entry.marks } });
-      } else if (Number(existing.marks) !== entry.marks) {
-        await tx.markEntry.update({ where: { id: existing.id }, data: { marks: entry.marks } });
-        await tx.markCorrection.create({
-          data: { markEntryId: existing.id, actorId: input.userId, previousMarks: existing.marks, newMarks: entry.marks, reason: entry.reason!.trim() },
+  try {
+    await prisma.$transaction(async tx => {
+      if (input.clientRequestId) {
+        await tx.markSubmission.create({
+          data: {
+            clientRequestId: input.clientRequestId,
+            assessmentId: assessment.id,
+            submittedById: input.userId,
+            payloadHash,
+          },
         });
       }
+      for (const entry of input.entries) {
+        const existing = await tx.markEntry.findUnique({
+          where: { assessmentId_studentId: { assessmentId: assessment.id, studentId: entry.studentId } },
+          select: { id: true, marks: true },
+        });
+        if (!existing) {
+          await tx.markEntry.create({ data: { assessmentId: assessment.id, studentId: entry.studentId, marks: entry.marks } });
+        } else if (Number(existing.marks) !== entry.marks) {
+          await tx.markEntry.update({ where: { id: existing.id }, data: { marks: entry.marks } });
+          await tx.markCorrection.create({
+            data: { markEntryId: existing.id, actorId: input.userId, previousMarks: existing.marks, newMarks: entry.marks, reason: entry.reason!.trim() },
+          });
+        }
+      }
+    });
+    return { kind: 'OK' as const };
+  } catch (error) {
+    if (input.clientRequestId && typeof error === 'object' && error !== null && 'code' in error && error.code === 'P2002') {
+      const existing = await prisma.markSubmission.findUnique({
+        where: { clientRequestId: input.clientRequestId },
+        select: { assessmentId: true, submittedById: true, payloadHash: true },
+      });
+      if (existing) {
+        return existing.assessmentId === input.assessmentId &&
+            existing.submittedById === input.userId &&
+            existing.payloadHash === payloadHash
+          ? { kind: 'REPLAYED' as const }
+          : { kind: 'IDEMPOTENCY_CONFLICT' as const };
+      }
     }
-  });
-  return { kind: 'OK' as const };
+    throw error;
+  }
 }
 
 export async function finalizeAssessment(input: {

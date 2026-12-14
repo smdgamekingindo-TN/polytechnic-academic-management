@@ -255,6 +255,7 @@ model User {
   attendanceCorrections AttendanceCorrection[]
   assessmentsCreated Assessment[]
   markCorrections MarkCorrection[]
+  markSubmissions MarkSubmission[]
   uploadedResources AcademicResource[]
 
   @@index([collegeId, role])
@@ -503,9 +504,25 @@ model Assessment {
   teachingAssignment   TeachingAssignment @relation(fields: [teachingAssignmentId], references: [id], onDelete: Restrict)
   createdBy            User             @relation(fields: [createdById], references: [id], onDelete: Restrict)
   entries              MarkEntry[]
+  submissions          MarkSubmission[]
 
   @@index([teachingAssignmentId, createdAt])
   @@map("assessments")
+}
+
+model MarkSubmission {
+  id              String     @id @default(uuid()) @db.Uuid
+  clientRequestId String     @unique @db.Uuid @map("client_request_id")
+  assessmentId    String     @db.Uuid @map("assessment_id")
+  submittedById   String     @db.Uuid @map("submitted_by_id")
+  payloadHash     String     @db.VarChar(64) @map("payload_hash")
+  createdAt       DateTime   @default(now()) @map("created_at")
+  assessment      Assessment @relation(fields: [assessmentId], references: [id], onDelete: Restrict)
+  submittedBy     User       @relation(fields: [submittedById], references: [id], onDelete: Restrict)
+
+  @@index([assessmentId, createdAt])
+  @@index([submittedById, createdAt])
+  @@map("mark_submissions")
 }
 
 model MarkEntry {
