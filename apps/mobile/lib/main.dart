@@ -175,13 +175,14 @@ class PamsApi {
   Future<void> saveAssessmentMarks(
     String token,
     String assessmentId,
-    List<Map<String, dynamic>> entries,
-  ) async {
+    List<Map<String, dynamic>> entries, {
+    required String clientRequestId,
+  }) async {
     await _request(
       '/assessments/${Uri.encodeComponent(assessmentId)}/marks',
       token: token,
       method: 'PUT',
-      body: {'entries': entries},
+      body: {'clientRequestId': clientRequestId, 'entries': entries},
     );
   }
 
