@@ -216,7 +216,7 @@
 - [ ] Add monitoring, alerting and health checks.
 - [ ] Perform authorization, dependency and security testing.
 - [ ] Perform load/reliability testing with synthetic data.
-- [ ] Prepare migration, rollback and incident runbooks.
+- [x] Prepare migration, rollback and incident runbooks.
 - [ ] Prepare staff training and user guides.
 - [ ] Complete staging acceptance testing.
 - [ ] Pilot with a limited department/section.
