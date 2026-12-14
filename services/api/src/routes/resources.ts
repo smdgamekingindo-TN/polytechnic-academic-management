@@ -18,7 +18,8 @@ const uploadSchema = z.object({
   fileName: z.string().trim().min(1).max(255).regex(/^[^/\\\\]+$/),
   mimeType: z.string().min(1).max(120),
   sizeBytes: z.number().int().positive().max(25 * 1024 * 1024),
-});
+}).refine((value) => !value.unitId || Boolean(value.subjectId), 'A unit must belong to a selected curriculum subject.')
+  .refine((value) => !value.topicId || Boolean(value.unitId), 'A topic must belong to a selected unit.');
 const scope = (req: import('express').Request) => ({
   collegeId: req.auth!.collegeId, role: req.auth!.role, branchIds: req.auth!.branchIds,
 });
