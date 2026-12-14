@@ -74,6 +74,7 @@ model Branch {
   sections  Section[]
   subjects  Subject[]
   curriculumLinks CurriculumBranch[]
+  curriculumSubjects CurriculumSubject[]
   userAccess UserBranchAccess[]
   rooms     Room[]
 
