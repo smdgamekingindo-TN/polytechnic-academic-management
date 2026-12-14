@@ -35,7 +35,7 @@ The web client is online-first in the initial release. Do not promise browser of
 
 - Student self-service login or student mobile app.
 - Fee collection, payroll or full ERP functionality.
-- Continuous video surveillance or background camera recording.
+- Face recognition, biometric enrollment or camera-based attendance.
 - Fully autonomous approval of marks, attendance corrections or AI-generated question papers.
 - Microservices architecture.
 - Guaranteed offline editing from the web client.
@@ -64,6 +64,7 @@ The client preference is a workflow choice, not an authorization boundary. The A
 
 ### FR-02 Automatic weekly timetable
 - Generate one combined weekly timetable per branch/year/semester/section, with theory and lab periods together.
+- The Android generator must run from locally cached constraints and report unscheduled requirements and conflicts without a network request.
 - Support required theory periods, practical periods and consecutive lab duration.
 - Check teacher, section, room and lab conflicts.
 - Respect room capacity, equipment and availability.
@@ -76,6 +77,7 @@ The client preference is a workflow choice, not an authorization boundary. The A
 - Enter or upload syllabus/unit topics.
 - Configure exam pattern, question types and marks.
 - Support MCQ, short-answer and long-answer questions.
+- Generate papers offline from the locally stored question bank, syllabus, blueprint and CO mapping.
 - Suggest questions and CO mapping from configured outcomes.
 - Require teacher review/edit and authorized approval before final export.
 - Export printable/downloadable paper.
@@ -87,6 +89,7 @@ The client preference is a workflow choice, not an authorization boundary. The A
 - Validate maximum marks and missing/invalid entries.
 - Apply college-approved calculation rules; do not hard-code unverified formulas.
 - Calculate subject/exam totals and CO performance when question-to-CO mapping and question-wise marks exist.
+- Provide a standalone offline marks calculator for totals, percentages, averages and configured weighted formulas; do not invent college-specific rules.
 - Support review, finalization, correction reason and audit history.
 - Android must support assigned marks entry offline where enabled; web supports online review, administration and reporting.
 
@@ -94,11 +97,10 @@ The client preference is a workflow choice, not an authorization boundary. The A
 - Select class, subject, date and attendance session.
 - Load the roster from local storage when offline in Android.
 - Support manual attendance as a fallback and correction path.
-- Proposed biometric mode: teacher starts a live camera scan and moves the phone across the classroom; multiple faces can be detected and matched during the session.
-- Store recognition as a provisional attendance candidate until teacher review and submission.
+- Attendance is teacher-controlled and manual; no face recognition or biometric processing is included.
 - Prevent duplicate attendance events for the same student/session.
-- Do not automatically mark a student absent merely because the face was not recognized.
 - Calculate classes conducted, attended and attendance percentage using college-configured rules.
+- Provide an offline attendance calculator for percentage, shortage, required classes to reach a target and allowable absences.
 - Identify attendance shortage using the configured threshold.
 - Record corrections with actor, timestamp and reason.
 - Android is the primary classroom attendance client; web supports authorized review and correction workflows.
@@ -114,6 +116,8 @@ The client preference is a workflow choice, not an authorization boundary. The A
 - Provide comprehensive report filtering and export through the web client; Android may expose relevant compact summaries.
 
 ## 7. Proposed enhancements (not baseline commitments)
+
+See [Offline Academic Toolkit](OFFLINE_ACADEMIC_TOOLKIT.md) for the calculator, paper generator, timetable generator, practical/lab allocator and common college utilities. These tools must work from local data without internet.
 
 - Faculty dashboard and workload view.
 - Notice/circular board and push notifications.
@@ -141,10 +145,10 @@ Each enhancement requires stakeholder prioritization before implementation.
 
 - Security: TLS in transit, encryption at rest where supported, secure token storage, least privilege and audit logging.
 - Reliability: no loss of locally confirmed Android attendance/marks due to transient network failure or app restart.
-- Performance: camera inference must be throttled and tested on the college's actual Android devices.
-- Accessibility: usable text sizes, clear status labels and non-biometric fallback.
+- Performance: local generation must remain responsive on supported Android devices and handle large rosters/question banks.
+- Accessibility: usable text sizes, clear status labels and clear offline/stale-data indicators.
 - Maintainability: typed API contracts, automated tests, documented migrations and modular code.
-- Observability: structured server logs, sync diagnostics and crash reporting without logging biometric templates or unnecessary personal data.
+- Observability: structured server logs, sync diagnostics and crash reporting without logging unnecessary personal data.
 - Consistency: both clients must use the same API contracts and server-side business rules; do not duplicate authoritative business logic in client-only code.
 
 ## 10. Acceptance criteria for first release
@@ -159,7 +163,7 @@ Each enhancement requires stakeholder prioritization before implementation.
 8. Marks are validated against configured maximums and changes are audited.
 9. Reports can be filtered and exported through the web client.
 10. Role permissions are enforced by the backend for requests from both clients.
-11. Biometric attendance is not enabled in production until privacy/legal approval, enrollment controls, liveness evaluation and fallback procedures are signed off.
+11. Core calculators and generators work in airplane mode using local data; optional synchronization resumes safely when connectivity returns.
 
 ## 11. Open questions requiring college decisions
 
@@ -169,7 +173,6 @@ Each enhancement requires stakeholder prioritization before implementation.
 - Whether the college will provide a dedicated scanning phone or teachers use personal phones.
 - Which student data fields are mandatory and who can edit them.
 - Whether Principal, office staff or lab assistants need additional roles.
-- Biometric lawful basis/consent, under-18 student process, retention period, deletion process and non-biometric alternative.
 - Hosting budget, data residency expectations, backup RPO/RTO and support ownership.
 - Whether teachers need full question-paper authoring and marks review in the web client, Android client, or both.
 - Whether the college requires web access on a local intranet when internet is unavailable.
