@@ -81,8 +81,8 @@ void main() {
   });
 
   test('rejects duplicate students and marks outside maximum', () async {
-    expect(
-      () => store.saveDraft(
+    await expectLater(
+      store.saveDraft(
         id: 'draft-1',
         userId: 'teacher-1',
         assessmentId: 'assessment-1',
@@ -94,8 +94,8 @@ void main() {
       ),
       throwsArgumentError,
     );
-    expect(
-      () => store.saveDraft(
+    await expectLater(
+      store.saveDraft(
         id: 'draft-2',
         userId: 'teacher-1',
         assessmentId: 'assessment-1',
@@ -178,8 +178,8 @@ void main() {
     expect(await store.markSynced(draftId: 'draft-1', userId: 'teacher-2'), isFalse);
     expect(await store.markSynced(draftId: 'draft-1', userId: 'teacher-1'), isTrue);
     expect((await store.draftsForUser('teacher-1')).single['status'], 'synced');
-    expect(
-      () => store.saveDraft(
+    await expectLater(
+      store.saveDraft(
         id: 'new-id',
         userId: 'teacher-1',
         assessmentId: 'assessment-1',
