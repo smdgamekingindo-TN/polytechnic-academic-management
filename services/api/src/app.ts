@@ -4,6 +4,7 @@ import { errorHandler } from './middleware/error-handler.js';
 import { authRouter } from './routes/auth.js';
 import { collegeRouter } from './routes/college.js';
 import { academicStructureRouter } from './routes/academic-structure.js';
+import { curriculumRouter } from './routes/curriculums.js';
 import { studentRouter } from './routes/students.js';
 import { teacherRouter } from './routes/teachers.js';
 import { subjectRouter } from './routes/subjects.js';
@@ -36,6 +37,7 @@ export function createApp(checkDatabase: DatabaseHealthCheck): Express {
   });
   app.use('/api/v1', collegeRouter);
   app.use('/api/v1', academicStructureRouter);
+  app.use('/api/v1', curriculumRouter);
   app.use('/api/v1', studentRouter);
   app.use('/api/v1', teacherRouter);
   app.use('/api/v1', subjectRouter);

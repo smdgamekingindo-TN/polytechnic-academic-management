@@ -51,6 +51,7 @@ model College {
   createdAt DateTime   @default(now()) @map("created_at")
   updatedAt DateTime   @updatedAt @map("updated_at")
   branches      Branch[]
+  curriculums   Curriculum[]
   academicYears AcademicYear[]
   students      Student[]
   teachers  Teacher[]
@@ -72,6 +73,7 @@ model Branch {
   college   College    @relation(fields: [collegeId], references: [id], onDelete: Restrict)
   sections  Section[]
   subjects  Subject[]
+  curriculumLinks CurriculumBranch[]
   userAccess UserBranchAccess[]
   rooms     Room[]
 
@@ -526,4 +528,49 @@ model MarkCorrection {
   @@index([markEntryId, createdAt])
   @@index([actorId, createdAt])
   @@map("mark_corrections")
+}
+
+
+model Curriculum {
+  id          String              @id @default(uuid()) @db.Uuid
+  collegeId   String              @db.Uuid @map("college_id")
+  code        String              @db.VarChar(40)
+  name        String              @db.VarChar(120)
+  description String?
+  isActive    Boolean             @default(true) @map("is_active")
+  createdAt   DateTime            @default(now()) @map("created_at")
+  updatedAt   DateTime            @updatedAt @map("updated_at")
+  college     College             @relation(fields: [collegeId], references: [id], onDelete: Restrict)
+  batches     CurriculumBatch[]
+  branches    CurriculumBranch[]
+
+  @@unique([collegeId, code])
+  @@index([collegeId, isActive])
+  @@map("curriculums")
+}
+
+model CurriculumBatch {
+  id             String     @id @default(uuid()) @db.Uuid
+  curriculumId   String     @db.Uuid @map("curriculum_id")
+  collegeId      String     @db.Uuid @map("college_id")
+  admissionYear  Int        @map("admission_year")
+  createdAt      DateTime   @default(now()) @map("created_at")
+  curriculum     Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+
+  @@unique([collegeId, admissionYear])
+  @@index([admissionYear])
+  @@map("curriculum_batches")
+}
+
+model CurriculumBranch {
+  id           String     @id @default(uuid()) @db.Uuid
+  curriculumId String     @db.Uuid @map("curriculum_id")
+  branchId     String     @db.Uuid @map("branch_id")
+  createdAt    DateTime   @default(now()) @map("created_at")
+  curriculum   Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  branch       Branch     @relation(fields: [branchId], references: [id], onDelete: Cascade)
+
+  @@unique([curriculumId, branchId])
+  @@index([branchId])
+  @@map("curriculum_branches")
 }
