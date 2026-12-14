@@ -1,0 +1,192 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
+import 'package:sqflite_common_ffi/sqflite_ffi.dart';
+import 'package:pams_mobile/marks_draft_store.dart';
+
+void main() {
+  late MarksDraftStore store;
+  late Directory tempDirectory;
+
+  setUpAll(sqfliteFfiInit);
+
+  setUp(() async {
+    tempDirectory = await Directory.systemTemp.createTemp('pams-marks-');
+    store = MarksDraftStore(
+      factory: databaseFactoryFfi,
+      databasePath: p.join(tempDirectory.path, 'marks-test.db'),
+    );
+  });
+
+  tearDown(() async {
+    await store.close();
+    await tempDirectory.delete(recursive: true);
+  });
+
+  test('persists and restores marks draft entries', () async {
+    await store.saveDraft(
+      id: 'draft-1',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [
+        {'studentId': 'student-1', 'marks': 20},
+        {'studentId': 'student-2', 'marks': 0},
+      ],
+    );
+
+    final drafts = await store.draftsForUser('teacher-1');
+    expect(drafts, hasLength(1));
+    expect(drafts.single['status'], 'pending');
+    expect(drafts.single['max_marks'], 25);
+    expect(drafts.single['entries'], const [
+      {'studentId': 'student-1', 'marks': 20},
+      {'studentId': 'student-2', 'marks': 0},
+    ]);
+  });
+
+  test('isolates drafts by teacher account', () async {
+    await store.saveDraft(
+      id: 'draft-1',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [],
+    );
+    expect(await store.draftsForUser('teacher-2'), isEmpty);
+  });
+
+  test('updates the pending draft for an assessment instead of duplicating it', () async {
+    await store.saveDraft(
+      id: 'draft-1',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [{'studentId': 'student-1', 'marks': 10}],
+    );
+    await store.saveDraft(
+      id: 'new-id',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [{'studentId': 'student-1', 'marks': 18}],
+    );
+    final drafts = await store.draftsForUser('teacher-1');
+    expect(drafts, hasLength(1));
+    expect(drafts.single['id'], 'draft-1');
+    expect(drafts.single['entries'], const [
+      {'studentId': 'student-1', 'marks': 18},
+    ]);
+  });
+
+  test('rejects duplicate students and marks outside maximum', () async {
+    expect(
+      () => store.saveDraft(
+        id: 'draft-1',
+        userId: 'teacher-1',
+        assessmentId: 'assessment-1',
+        maxMarks: 25,
+        entries: const [
+          {'studentId': 'student-1', 'marks': 10},
+          {'studentId': 'student-1', 'marks': 12},
+        ],
+      ),
+      throwsArgumentError,
+    );
+    expect(
+      () => store.saveDraft(
+        id: 'draft-2',
+        userId: 'teacher-1',
+        assessmentId: 'assessment-1',
+        maxMarks: 25,
+        entries: const [{'studentId': 'student-1', 'marks': 26}],
+      ),
+      throwsArgumentError,
+    );
+  });
+
+  test('queues an immutable snapshot and keeps the same idempotency key', () async {
+    await store.saveDraft(
+      id: 'draft-1',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [{'studentId': 'student-1', 'marks': 18}],
+    );
+    await store.enqueueForSubmission(
+      draftId: 'draft-1',
+      userId: 'teacher-1',
+      idempotencyKey: 'request-1',
+    );
+    await store.startAttempt(draftId: 'draft-1', userId: 'teacher-1');
+    await store.saveDraft(
+      id: 'new-id',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [{'studentId': 'student-1', 'marks': 19}],
+    );
+    final queued = await store.queuedForUser('teacher-1');
+    expect(queued.single['idempotency_key'], 'request-1');
+    expect(queued.single['entries'], const [
+      {'studentId': 'student-1', 'marks': 18},
+    ]);
+    expect(await store.pendingCount('teacher-1'), 1);
+  });
+
+  test('blocks a rejected submission and permits explicit retry', () async {
+    await store.saveDraft(
+      id: 'draft-1',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [{'studentId': 'student-1', 'marks': 18}],
+    );
+    await store.enqueueForSubmission(
+      draftId: 'draft-1',
+      userId: 'teacher-1',
+      idempotencyKey: 'request-1',
+    );
+    await store.startAttempt(draftId: 'draft-1', userId: 'teacher-1');
+    await store.recordFailure(
+      draftId: 'draft-1',
+      userId: 'teacher-1',
+      error: 'Assessment is finalized.',
+      blocked: true,
+    );
+    expect(await store.pendingCount('teacher-1'), 0);
+    expect(await store.blockedCount('teacher-1'), 1);
+    expect(await store.retryBlocked(draftId: 'draft-1', userId: 'teacher-2'), isFalse);
+    expect(await store.retryBlocked(draftId: 'draft-1', userId: 'teacher-1'), isTrue);
+    expect((await store.queuedForUser('teacher-1')).single['idempotency_key'], 'request-1');
+  });
+
+  test('marks a draft synced only after acknowledgement and prevents edits', () async {
+    await store.saveDraft(
+      id: 'draft-1',
+      userId: 'teacher-1',
+      assessmentId: 'assessment-1',
+      maxMarks: 25,
+      entries: const [{'studentId': 'student-1', 'marks': 18}],
+    );
+    await store.enqueueForSubmission(
+      draftId: 'draft-1',
+      userId: 'teacher-1',
+      idempotencyKey: 'request-1',
+    );
+    expect(await store.markSynced(draftId: 'draft-1', userId: 'teacher-2'), isFalse);
+    expect(await store.markSynced(draftId: 'draft-1', userId: 'teacher-1'), isTrue);
+    expect((await store.draftsForUser('teacher-1')).single['status'], 'synced');
+    expect(
+      () => store.saveDraft(
+        id: 'new-id',
+        userId: 'teacher-1',
+        assessmentId: 'assessment-1',
+        maxMarks: 25,
+        entries: const [{'studentId': 'student-1', 'marks': 20}],
+      ),
+      throwsStateError,
+    );
+  });
+}
