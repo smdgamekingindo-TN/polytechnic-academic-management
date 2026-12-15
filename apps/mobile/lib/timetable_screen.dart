@@ -43,7 +43,7 @@ class TimetableScreen extends StatefulWidget {
 
 class _TimetableScreenState extends State<TimetableScreen>
     with SingleTickerProviderStateMixin {
-  late final TabController _tabs = TabController(length: 3, vsync: this);
+  late final TabController _tabs = TabController(length: 4, vsync: this);
   late final OfflineCacheStore _cache =
       widget.cacheStore ?? OfflineCacheStore();
 
@@ -467,10 +467,12 @@ class _TimetableScreenState extends State<TimetableScreen>
         ],
         bottom: TabBar(
           controller: _tabs,
+          isScrollable: true,
           tabs: const [
             Tab(text: 'Weekly Schedule'),
-            Tab(text: 'Requirements & Availability'),
-            Tab(text: 'Days & Slots'),
+            Tab(text: '1. Subjects'),
+            Tab(text: '2. Teachers & Availability'),
+            Tab(text: '3. Class & Timings'),
           ],
         ),
       ),
@@ -498,7 +500,8 @@ class _TimetableScreenState extends State<TimetableScreen>
                     controller: _tabs,
                     children: [
                       _buildScheduleTab(),
-                      _buildRequirementsTab(),
+                      _buildSubjectsTab(),
+                      _buildTeachersAvailabilityTab(),
                       _buildConfigTab(),
                     ],
                   ),
@@ -533,6 +536,36 @@ class _TimetableScreenState extends State<TimetableScreen>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              ActionChip(
+                avatar: const Icon(Icons.menu_book_outlined, size: 16),
+                label: const Text('1. Subjects'),
+                onPressed: () => _tabs.animateTo(1),
+              ),
+              const SizedBox(width: 8),
+              ActionChip(
+                avatar: const Icon(Icons.people_outline, size: 16),
+                label: const Text('2. Teachers & Availability'),
+                onPressed: () => _tabs.animateTo(2),
+              ),
+              const SizedBox(width: 8),
+              ActionChip(
+                avatar: const Icon(Icons.schedule_outlined, size: 16),
+                label: const Text('3. Class & Timings'),
+                onPressed: () => _tabs.animateTo(3),
+              ),
+              const SizedBox(width: 8),
+              const Chip(
+                avatar: Icon(Icons.auto_fix_high, size: 16),
+                label: Text('4. Generate & View'),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
         Wrap(
           spacing: 12,
           runSpacing: 12,
@@ -991,7 +1024,7 @@ class _TimetableScreenState extends State<TimetableScreen>
     }
   }
 
-  Widget _buildRequirementsTab() {
+  Widget _buildSubjectsTab() {
     final sectionAssignments = _selectedSectionId == null
         ? _assignments
         : _assignments
@@ -1007,8 +1040,12 @@ class _TimetableScreenState extends State<TimetableScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Weekly Subject Period Requirements',
+                  'Step 1: Weekly Subject Period Requirements',
                   style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Configure theory periods/week, practical/lab periods/week, lab block hours, and preferred lab.',
                 ),
                 const SizedBox(height: 8),
                 if (sectionAssignments.isEmpty)
@@ -1032,6 +1069,60 @@ class _TimetableScreenState extends State<TimetableScreen>
             ),
           ),
         ),
+      ],
+    );
+  }
+
+  Widget _buildTeachersAvailabilityTab() {
+    final sectionAssignments = _selectedSectionId == null
+        ? _assignments
+        : _assignments
+            .where((a) => a['sectionId'] == _selectedSectionId)
+            .toList();
+    final teacherSubjects = <String, List<String>>{};
+    for (final a in sectionAssignments) {
+      final tid = a['teacher']?['id'] as String?;
+      final code = a['subject']?['code'] as String?;
+      if (tid != null && code != null) {
+        teacherSubjects.putIfAbsent(tid, () => <String>[]).add(code);
+      }
+    }
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Step 2: Active Teachers & Assigned Subjects (${_teachers.length})',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 4),
+                const Text(
+                  'Teaching assignments are loaded automatically. Unavailability blocks below are optional.',
+                ),
+                const SizedBox(height: 8),
+                if (_teachers.isEmpty)
+                  const Text('No active teachers loaded.')
+                else
+                  for (final t in _teachers)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(t['fullName'] as String? ?? 'Teacher'),
+                      subtitle: Text(
+                        teacherSubjects[t['id']]?.isNotEmpty == true
+                            ? 'Assigned: ${teacherSubjects[t['id']]!.join(', ')}'
+                            : (t['email'] as String? ??
+                                'No subjects in selected section'),
+                      ),
+                    ),
+              ],
+            ),
+          ),
+        ),
         const SizedBox(height: 12),
         Card(
           child: Padding(
@@ -1043,7 +1134,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                   children: [
                     Expanded(
                       child: Text(
-                        'Optional Availability Restrictions (${_unavailability.length})',
+                        'Optional Unavailability Windows (${_unavailability.length})',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
