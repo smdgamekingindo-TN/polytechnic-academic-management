@@ -9,7 +9,7 @@ const entrySchema = z.object({
   dayOfWeek: z.number().int().min(1).max(7),
   periodSlotId: z.string().uuid(),
   teachingAssignmentId: z.string().uuid(),
-  roomId: z.string().uuid(),
+  roomId: z.string().uuid().nullable().optional(),
   sessionType: z.enum(['THEORY', 'PRACTICAL']),
 });
 const scope = (request: Request) => ({
