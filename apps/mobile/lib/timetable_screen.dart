@@ -946,14 +946,13 @@ class _TimetableScreenState extends State<TimetableScreen>
     final sectionAssignments = _assignments
         .where((a) => a['sectionId'] == _selectedSectionId)
         .toList();
-    if (sectionAssignments.isEmpty || _rooms.isEmpty) {
+    if (sectionAssignments.isEmpty) {
       setState(() {
-        _error = 'Assign faculty to this section and configure rooms first.';
+        _error = 'Assign a teacher to this section first.';
       });
       return;
     }
     var assignmentId = sectionAssignments.first['id'] as String;
-    var roomId = _rooms.first['id'] as String;
     var sessionType = 'THEORY';
 
     final ok = await showDialog<bool>(
@@ -978,20 +977,6 @@ class _TimetableScreenState extends State<TimetableScreen>
                     ),
                 ],
                 onChanged: (v) => setDialogState(() => assignmentId = v!),
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<String>(
-                initialValue: roomId,
-                decoration: const InputDecoration(labelText: 'Room / Lab'),
-                items: [
-                  for (final r in _rooms)
-                    DropdownMenuItem(
-                      value: r['id'] as String,
-                      child: Text(
-                          '${r['code']} (${r['type']}, cap ${r['capacity']})'),
-                    ),
-                ],
-                onChanged: (v) => setDialogState(() => roomId = v!),
               ),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
@@ -1028,7 +1013,7 @@ class _TimetableScreenState extends State<TimetableScreen>
               dayOfWeek: day,
               periodSlotId: periodSlotId,
               teachingAssignmentId: assignmentId,
-              roomId: roomId,
+              roomId: null,
               sessionType: sessionType,
             ));
         await _loadAll();
