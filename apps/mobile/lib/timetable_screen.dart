@@ -1519,7 +1519,9 @@ class _TimetableScreenState extends State<TimetableScreen>
       } catch (e) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text('Could not save availability restriction: $e')),
+            SnackBar(
+              content: Text('Could not save availability restriction: $e'),
+            ),
           );
         }
       }
