@@ -26,7 +26,7 @@ jobs:
         run: flutter pub get
       - name: Format Dart sources
         working-directory: apps/mobile
-        run: dart format .
+        run: dart format --set-exit-if-changed .
       - name: Analyze
         working-directory: apps/mobile
         run: flutter analyze
@@ -111,7 +111,7 @@ jobs:
         run: flutter pub get
       - name: Format Dart sources
         working-directory: apps/mobile
-        run: dart format .
+        run: dart format --set-exit-if-changed .
       - name: Analyze
         working-directory: apps/mobile
         run: flutter analyze
