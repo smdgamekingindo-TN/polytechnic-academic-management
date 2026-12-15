@@ -91,7 +91,7 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
         });
       }
 
-      const [days, slots, rooms] = await Promise.all([
+      const [days, slots] = await Promise.all([
         tx.scheduleDay.findMany({
           where: { collegeId: timetable.section.branch.collegeId, isWorking: true },
           orderBy: { dayOfWeek: 'asc' },
@@ -102,32 +102,21 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
           orderBy: { sequence: 'asc' },
           select: { id: true, sequence: true, startsAtMinute: true, endsAtMinute: true, type: true },
         }),
-        tx.room.findMany({
-          where: {
-            collegeId: timetable.section.branch.collegeId,
-            isActive: true,
-            OR: [{ branchId: null }, { branchId: timetable.section.branchId }],
-          },
-          orderBy: { id: 'asc' },
-          select: { id: true, type: true, capacity: true, equipment: true },
-        }),
       ]);
-      if (!days.length || !slots.some(slot => slot.type === 'PERIOD') || !rooms.length) {
+      if (!days.length || !slots.some(slot => slot.type === 'PERIOD')) {
         throw new RollbackGeneration({
           kind: 'MISSING_CONFIGURATION',
-          message: 'Configure at least one working day, one lesson period slot, and one active room before generating a timetable.',
+          message: 'Configure at least one working day and one lesson period slot before generating a timetable.',
         });
       }
 
       const teacherIds = [...new Set(assignments.map(item => item.teacherId))];
-      const roomIds = rooms.map(room => room.id);
       const [unavailable, publishedEntries] = await Promise.all([
         tx.timetableUnavailability.findMany({
           where: {
             OR: [
               { sectionId: timetable.sectionId },
               { teacherId: { in: teacherIds } },
-              { roomId: { in: roomIds } },
             ],
           },
           select: {
@@ -163,7 +152,7 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
         sectionId: timetable.sectionId,
         workingDays: days.map(day => day.dayOfWeek),
         slots,
-        rooms,
+        rooms: [],
         sectionEnrollmentCount: timetable.section.enrollments.length,
         requirements: assignments.map(item => ({
           teachingAssignmentId: item.id,
@@ -183,7 +172,7 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
           startsAtMinute: item.periodSlot.startsAtMinute,
           endsAtMinute: item.periodSlot.endsAtMinute,
           teacherId: item.teachingAssignment.teacherId,
-          roomId: item.roomId,
+          roomId: null,
         })),
       };
 
@@ -207,7 +196,7 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
             dayOfWeek: entry.dayOfWeek,
             periodSlotId: entry.periodSlotId,
             teachingAssignmentId: entry.teachingAssignmentId,
-            roomId: entry.roomId,
+            roomId: null,
             sessionType: entry.sessionType,
           })),
         });
