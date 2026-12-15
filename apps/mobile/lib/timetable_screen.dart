@@ -1112,7 +1112,6 @@ class _TimetableScreenState extends State<TimetableScreen>
 
     String subjectId = _subjects.first['id'] as String;
     String teacherId = _teachers.first['id'] as String;
-    String? formError;
     final created = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1122,14 +1121,6 @@ class _TimetableScreenState extends State<TimetableScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (formError != null)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      formError!,
-                      style: const TextStyle(color: Color(0xFF991B1B)),
-                    ),
-                  ),
                 DropdownButtonFormField<String>(
                   initialValue: subjectId,
                   isExpanded: true,
@@ -1171,7 +1162,8 @@ class _TimetableScreenState extends State<TimetableScreen>
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'The selected teacher will be assigned to this subject for the currently selected section.',
+                  'The selected teacher will be assigned to this subject '
+                  'for the currently selected section.',
                 ),
               ],
             ),
