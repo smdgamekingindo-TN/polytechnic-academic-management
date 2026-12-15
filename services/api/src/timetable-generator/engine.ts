@@ -62,7 +62,7 @@ export type LockedTimetableSession = {
   endsAtMinute: number;
   teachingAssignmentId: string;
   teacherId: string;
-  roomId: string;
+  roomId: string | null;
   sessionType: SessionType;
 };
 
@@ -145,7 +145,7 @@ type CandidatePlacement = {
   slotSequences: number[];
   startMinute: number;
   endMinute: number;
-  room: SchedulingRoom;
+  room: SchedulingRoom | null;
 };
 
 type BusyInterval = { day: number; start: number; end: number };
@@ -345,7 +345,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
   const teachableIndexById = new Map<string, number>();
   teachableSlots.forEach((s, idx) => teachableIndexById.set(s.id, idx));
 
-  const rooms = [...input.rooms].sort((a, b) => a.id.localeCompare(b.id));
+  const rooms = [...(input.rooms ?? [])].sort((a, b) => a.id.localeCompare(b.id));
   const assignmentsSeen = new Set<string>();
   const preferredRoomByAssignment = new Map<string, string | null>();
   const elapsed = () => Math.max(0, Date.now() - startMs);
@@ -379,44 +379,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
       req.preferredRoomId ?? req.requiredLabId ?? null,
     );
 
-    if (
-      req.theoryPeriodsPerWeek > 0 &&
-      !rooms.some((r) => roomMatchesTask(r, input.sectionEnrollmentCount, 'THEORY', null, []))
-    ) {
-      return {
-        ok: false,
-        code: 'INSUFFICIENT_CAPACITY',
-        message: 'No classroom can hold the section enrollment.',
-        teachingAssignmentIds: [req.teachingAssignmentId],
-        suggestions: ['Add an active classroom with capacity >= section enrollment.'],
-        searchNodes: 0,
-        elapsedMs: elapsed(),
-      };
-    }
 
-    if (
-      req.practicalPeriodsPerWeek > 0 &&
-      !rooms.some((r) =>
-        roomMatchesTask(
-          r,
-          input.sectionEnrollmentCount,
-          'PRACTICAL',
-          req.requiredLabId,
-          req.requiredEquipment ?? [],
-        ),
-      )
-    ) {
-      return {
-        ok: false,
-        code: 'INSUFFICIENT_CAPACITY',
-        message:
-          'No eligible laboratory satisfies capacity, required lab and equipment constraints.',
-        teachingAssignmentIds: [req.teachingAssignmentId],
-        suggestions: ['Check laboratory capacity, equipment tags, or required lab assignment.'],
-        searchNodes: 0,
-        elapsedMs: elapsed(),
-      };
-    }
   }
 
   // Track busy intervals and loads from existing published timetables, fixed events, and locked sessions
@@ -444,7 +407,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
   for (const entry of input.existingEntries ?? []) {
     const interval = { day: entry.dayOfWeek, start: entry.startsAtMinute, end: entry.endsAtMinute };
     addTeacherBusy(entry.teacherId, interval);
-    addRoomBusy(entry.roomId, interval);
+    if (entry.roomId) addRoomBusy(entry.roomId, interval);
     teacherDayLoad.set(
       `${entry.teacherId}:${entry.dayOfWeek}`,
       (teacherDayLoad.get(`${entry.teacherId}:${entry.dayOfWeek}`) ?? 0) + 1,
@@ -467,7 +430,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
     const pLen = Math.max(1, ls.slotIds.length);
     sectionBusy.push(interval);
     addTeacherBusy(ls.teacherId, interval);
-    addRoomBusy(ls.roomId, interval);
+    if (ls.roomId) addRoomBusy(ls.roomId, interval);
 
     sectionDayLoad.set(ls.dayOfWeek, (sectionDayLoad.get(ls.dayOfWeek) ?? 0) + pLen);
     teacherDayLoad.set(
@@ -652,9 +615,9 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
           continue;
         }
 
-        for (const room of eligibleRooms) {
-          if (overlapsAny(roomBusy.get(room.id) ?? [], dayOfWeek, startMinute, endMinute)) continue;
-          const rUnavail = roomUnavail.get(room.id) ?? [];
+        for (const room of (eligibleRooms.length ? eligibleRooms : [null])) {
+          if (room && overlapsAny(roomBusy.get(room.id) ?? [], dayOfWeek, startMinute, endMinute)) continue;
+          const rUnavail = room ? roomUnavail.get(room.id) ?? [] : [];
           if (
             rUnavail.some(
               (u) => u.dayOfWeek === dayOfWeek && overlaps(u.startsAtMinute, u.endsAtMinute, startMinute, endMinute),
@@ -714,7 +677,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
     const sameDaySubj = assignmentDayCount.get(`${task.teachingAssignmentId}:${cand.dayOfWeek}`) ?? 0;
     const secLoad = sectionDayLoad.get(cand.dayOfWeek) ?? 0;
     const roomMiss =
-      task.preferredRoomId && cand.room.id === task.preferredRoomId ? 0 : 1;
+      task.preferredRoomId && cand.room?.id === task.preferredRoomId ? 0 : 1;
     let earlyLate = 0;
     if (teachableSlots.length > 1) {
       for (const s of cand.slots) {
@@ -780,7 +743,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
         candidatePriorityScore(bestTask!, b),
       );
       if (cmp !== 0) return cmp;
-      return a.room.id.localeCompare(b.room.id);
+      return (a.room?.id ?? '').localeCompare(b.room?.id ?? '');
     });
 
     unassigned.delete(bestTask.taskId);
@@ -798,7 +761,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
       };
       sectionBusy.push(interval);
       addTeacherBusy(bestTask.teacherId, interval);
-      addRoomBusy(cand.room.id, interval);
+      if (cand.room) addRoomBusy(cand.room.id, interval);
 
       const tDayKey = `${bestTask.teacherId}:${cand.dayOfWeek}`;
       teacherDayLoad.set(tDayKey, (teacherDayLoad.get(tDayKey) ?? 0) + bestTask.length);
@@ -827,7 +790,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
         (teacherWeekLoad.get(bestTask.teacherId) ?? bestTask.length) - bestTask.length,
       );
       teacherDayLoad.set(tDayKey, (teacherDayLoad.get(tDayKey) ?? bestTask.length) - bestTask.length);
-      roomBusy.get(cand.room.id)?.pop();
+      if (cand.room) roomBusy.get(cand.room.id)?.pop();
       teacherBusy.get(bestTask.teacherId)?.pop();
       sectionBusy.pop();
 
@@ -871,7 +834,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
         periodSlotId: slot.id,
         teachingAssignmentId: task.teachingAssignmentId,
         teacherId: task.teacherId,
-        roomId: cand.room.id,
+        roomId: cand.room?.id ?? null,
         sessionType: task.sessionType,
       });
     }
