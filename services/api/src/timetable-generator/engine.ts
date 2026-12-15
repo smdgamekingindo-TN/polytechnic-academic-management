@@ -42,7 +42,7 @@ export type ExistingScheduleEntry = {
   startsAtMinute: number;
   endsAtMinute: number;
   teacherId: string;
-  roomId: string;
+  roomId: string | null;
 };
 
 export type FixedTimetableEvent = {
@@ -81,7 +81,7 @@ export type GeneratedEntry = {
   periodSlotId: string;
   teachingAssignmentId: string;
   teacherId: string;
-  roomId: string;
+  roomId: string | null;
   sessionType: SessionType;
 };
 
@@ -660,7 +660,7 @@ export function generateWeeklySchedule(input: GeneratorInput): GeneratorResult {
     if (overlapsAny(teacherBusy.get(task.teacherId) ?? [], cand.dayOfWeek, cand.startMinute, cand.endMinute)) {
       return false;
     }
-    if (overlapsAny(roomBusy.get(cand.room.id) ?? [], cand.dayOfWeek, cand.startMinute, cand.endMinute)) {
+    if (cand.room && overlapsAny(roomBusy.get(cand.room.id) ?? [], cand.dayOfWeek, cand.startMinute, cand.endMinute)) {
       return false;
     }
     const dayLoad = teacherDayLoad.get(`${task.teacherId}:${cand.dayOfWeek}`) ?? 0;
