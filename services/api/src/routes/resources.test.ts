@@ -1,4 +1,5 @@
 import express from 'express';
+import { Readable } from 'node:stream';
 import request from 'supertest';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -127,7 +128,7 @@ describe('shared resource routes (Google Drive v3)', () => {
     expect(completeRes.body.resource.status).toBe('READY');
 
     state.service.readResourceContent.mockResolvedValue({
-      content: Buffer.from('pdf-data'),
+      stream: Readable.from(Buffer.from('pdf-data')),
       fileName: 'unit-1.pdf',
       mimeType: 'application/pdf',
     });
@@ -136,6 +137,7 @@ describe('shared resource routes (Google Drive v3)', () => {
     );
     expect(contentRes.status).toBe(200);
     expect(contentRes.headers['content-disposition']).toContain('unit-1.pdf');
+    expect(Buffer.from(contentRes.body).toString('utf8')).toBe('pdf-data');
   });
 
   it('fails safely with 503 when Google Drive storage is not configured', async () => {
@@ -196,5 +198,20 @@ describe('shared resource routes (Google Drive v3)', () => {
       .send(payload);
     expect(response.status).toBe(403);
     expect(state.service.beginResourceUpload).not.toHaveBeenCalled();
+  });
+
+  it('forbids teachers from uploading content or completing another user pending resource', async () => {
+    state.service.uploadResourceContent.mockResolvedValue({ kind: 'FORBIDDEN' });
+    const putRes = await request(app())
+      .put(`/api/v1/resources/${resourceId}/content`)
+      .set('Content-Type', 'application/pdf')
+      .send(Buffer.from('pdf-data'));
+    expect(putRes.status).toBe(403);
+
+    state.service.completeResourceUpload.mockResolvedValue({ kind: 'FORBIDDEN' });
+    const completeRes = await request(app()).post(
+      `/api/v1/resources/${resourceId}/complete`,
+    );
+    expect(completeRes.status).toBe(403);
   });
 });

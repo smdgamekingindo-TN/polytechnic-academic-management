@@ -1293,7 +1293,10 @@ class PamsApi {
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException(
-          res.statusCode, 'File upload failed (${res.statusCode}).');
+        res.statusCode,
+        _extractErrorMessage(
+            res.body, 'File upload failed (${res.statusCode}).'),
+      );
     }
   }
 
@@ -1335,9 +1338,27 @@ class PamsApi {
     final res = await http.Response.fromStream(streamed);
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw ApiException(
-          res.statusCode, 'Download failed (${res.statusCode}).');
+        res.statusCode,
+        _extractErrorMessage(res.body, 'Download failed (${res.statusCode}).'),
+      );
     }
     return res.bodyBytes;
+  }
+
+  String _extractErrorMessage(String body, String fallback) {
+    if (body.isEmpty) return fallback;
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        final error = decoded['error'];
+        if (error is Map<String, dynamic> && error['message'] is String) {
+          return error['message'] as String;
+        }
+      }
+    } catch (_) {
+      // Ignore non-JSON error bodies
+    }
+    return fallback;
   }
 
   // Practical & Exam Allocation

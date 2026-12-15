@@ -1,11 +1,14 @@
 import { randomUUID } from 'node:crypto';
-import { mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { createReadStream } from 'node:fs';
+import { mkdir, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import type { Readable } from 'node:stream';
 import { prisma } from '../db/prisma.js';
 import {
   deleteFileFromGoogleDrive,
-  downloadFileFromGoogleDrive,
+  downloadStreamFromGoogleDrive,
   getGoogleDriveConfig,
+  getResourceStorageProviderMode,
   GoogleDriveStorageError,
   isExplicitLocalResourceStorage,
   uploadFileToGoogleDrive,
@@ -29,8 +32,9 @@ const maxFileBytes = 25 * 1024 * 1024;
 type StorageBackend = 'GOOGLE_DRIVE' | 'LOCAL';
 
 function resolveStorageBackend(): StorageBackend {
+  const mode = getResourceStorageProviderMode();
+  if (mode === 'LOCAL') return 'LOCAL';
   if (getGoogleDriveConfig()) return 'GOOGLE_DRIVE';
-  if (isExplicitLocalResourceStorage()) return 'LOCAL';
   throw new GoogleDriveStorageError(
     'DRIVE_NOT_CONFIGURED',
     'Google Drive resource storage is not configured. Set GOOGLE_DRIVE_CLIENT_ID, GOOGLE_DRIVE_CLIENT_SECRET, GOOGLE_DRIVE_REFRESH_TOKEN, and GOOGLE_DRIVE_ROOT_FOLDER_ID.',
@@ -295,6 +299,8 @@ export async function uploadResourceContent(input: {
     },
     select: {
       id: true,
+      uploadedById: true,
+      driveFileId: true,
       objectPath: true,
       fileName: true,
       mimeType: true,
@@ -302,8 +308,12 @@ export async function uploadResourceContent(input: {
     },
   });
   if (!resource) return { kind: 'NOT_FOUND' as const };
+  if (input.role === 'TEACHER' && resource.uploadedById !== input.userId) {
+    return { kind: 'FORBIDDEN' as const };
+  }
 
   const backend = resolveStorageBackend();
+  const previousDriveFileId = resource.driveFileId;
   try {
     if (backend === 'GOOGLE_DRIVE') {
       const uploaded = await uploadFileToGoogleDrive({
@@ -330,6 +340,9 @@ export async function uploadResourceContent(input: {
           },
         });
       });
+      if (previousDriveFileId && previousDriveFileId !== uploaded.id) {
+        await deleteFileFromGoogleDrive(previousDriveFileId).catch(() => undefined);
+      }
     } else {
       const target = localFilePath(resource.objectPath);
       await mkdir(path.dirname(target), { recursive: true });
@@ -357,6 +370,7 @@ export async function uploadResourceContent(input: {
 
 export async function completeResourceUpload(input: {
   collegeId: string;
+  userId?: string;
   resourceId: string;
   role: 'ADMIN' | 'HOD' | 'TEACHER';
   branchIds: string[];
@@ -371,12 +385,20 @@ export async function completeResourceUpload(input: {
     },
     select: {
       id: true,
+      uploadedById: true,
       objectPath: true,
       driveFileId: true,
       storageProvider: true,
     },
   });
   if (!resource) return null;
+  if (
+    input.role === 'TEACHER' &&
+    input.userId &&
+    resource.uploadedById !== input.userId
+  ) {
+    return { kind: 'FORBIDDEN' as const };
+  }
 
   if (resource.storageProvider === 'LOCAL') {
     if (!isExplicitLocalResourceStorage()) {
@@ -397,10 +419,23 @@ export async function completeResourceUpload(input: {
     }
   }
 
-  const updated = await prisma.academicResource.update({
-    where: { id: resource.id },
-    data: { status: 'READY', lastError: null },
-    select: { id: true, title: true, status: true, driveFileId: true },
+  const updated = await prisma.$transaction(async (tx) => {
+    const next = await tx.academicResource.update({
+      where: { id: resource.id },
+      data: { status: 'READY', lastError: null },
+      select: { id: true, title: true, status: true, driveFileId: true },
+    });
+    if (input.userId) {
+      await tx.resourceAuditEvent.create({
+        data: {
+          resourceId: resource.id,
+          actorId: input.userId,
+          action: 'PUBLISHED',
+          details: 'Verified upload and marked resource READY',
+        },
+      });
+    }
+    return next;
   });
   return { kind: 'OK' as const, resource: updated };
 }
@@ -434,7 +469,7 @@ export async function readResourceContent(input: {
   resourceId: string;
   role: 'ADMIN' | 'HOD' | 'TEACHER';
   branchIds: string[];
-}) {
+}): Promise<{ stream: Readable; fileName: string; mimeType: string } | null> {
   const resource = await prisma.academicResource.findFirst({
     where: {
       id: input.resourceId,
@@ -457,9 +492,10 @@ export async function readResourceContent(input: {
   if (resource.storageProvider === 'LOCAL') {
     if (!isExplicitLocalResourceStorage()) return null;
     try {
-      const content = await readFile(localFilePath(resource.objectPath));
+      const target = localFilePath(resource.objectPath);
+      await stat(target);
       return {
-        content,
+        stream: createReadStream(target),
         fileName: resource.fileName,
         mimeType: resource.mimeType,
       };
@@ -469,9 +505,9 @@ export async function readResourceContent(input: {
   }
 
   if (!resource.driveFileId) return null;
-  const content = await downloadFileFromGoogleDrive(resource.driveFileId);
+  const stream = await downloadStreamFromGoogleDrive(resource.driveFileId);
   return {
-    content,
+    stream,
     fileName: resource.fileName,
     mimeType: resource.mimeType,
   };

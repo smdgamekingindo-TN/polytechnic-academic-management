@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import { pipeline } from 'node:stream/promises';
 import { z } from 'zod';
 import { authenticate, requireRoles } from '../middleware/authentication.js';
 import { validateBody } from '../middleware/validation.js';
@@ -196,6 +197,15 @@ router.put(
         });
         return;
       }
+      if (result.kind === 'FORBIDDEN') {
+        res.status(403).json({
+          error: {
+            code: 'FORBIDDEN',
+            message: 'You can only upload content for your own pending resource.',
+          },
+        });
+        return;
+      }
       if (result.kind === 'NOT_FOUND') {
         res.status(404).json({
           error: {
@@ -226,6 +236,7 @@ router.post(
     try {
       const result = await service.completeResourceUpload({
         ...scope(req),
+        userId: req.auth!.id,
         resourceId: idParsed.data,
       });
       if (!result) {
@@ -234,6 +245,15 @@ router.post(
             code: 'RESOURCE_NOT_FOUND',
             message:
               'The pending resource was not found in your accessible scope.',
+          },
+        });
+        return;
+      }
+      if (result.kind === 'FORBIDDEN') {
+        res.status(403).json({
+          error: {
+            code: 'FORBIDDEN',
+            message: 'You can only complete your own pending resource.',
           },
         });
         return;
@@ -304,12 +324,13 @@ router.get('/resources/:resourceId/content', async (req, res, next) => {
       });
       return;
     }
+    const safeHeaderFileName = file.fileName.replace(/[\r\n"]/g, '_');
     res.setHeader('Content-Type', file.mimeType);
     res.setHeader(
       'Content-Disposition',
-      `attachment; filename="${file.fileName.replace(/"/g, '')}"`,
+      `attachment; filename="${safeHeaderFileName}"`,
     );
-    res.status(200).send(file.content);
+    await pipeline(file.stream, res);
   } catch (error) {
     handleStorageError(error, res, next);
   }

@@ -267,7 +267,18 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         _notice = null;
       });
       try {
-        final file = File(pathCtrl.text.trim());
+        final title = titleCtrl.text.trim();
+        if (title.length < 2) {
+          throw Exception('Resource title must be at least 2 characters.');
+        }
+        final filePath = pathCtrl.text.trim();
+        if (filePath.isEmpty) {
+          throw Exception('Please provide a local file path to upload.');
+        }
+        final file = File(filePath);
+        if (!await file.exists()) {
+          throw Exception('Selected file does not exist: $filePath');
+        }
         final bytes = await file.readAsBytes();
         final fileName = p.basename(file.path);
         final mimeType = _guessMimeType(fileName);
@@ -280,7 +291,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
             branchId: branchId,
             semester: sem,
             resourceType: resourceType,
-            title: titleCtrl.text.trim(),
+            title: title,
             description: descCtrl.text.trim(),
             fileName: fileName,
             mimeType: mimeType,
@@ -302,6 +313,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
         await _load();
       } catch (e) {
         if (mounted) setState(() => _error = e.toString());
+        await _load().catchError((_) {});
       } finally {
         if (mounted) setState(() => _busy = false);
       }

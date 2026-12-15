@@ -3,6 +3,8 @@ import {
   clearGoogleDriveTokenCache,
   deleteFileFromGoogleDrive,
   downloadFileFromGoogleDrive,
+  getGoogleDriveAccessToken,
+  getResourceStorageProviderMode,
   GoogleDriveStorageError,
   uploadFileToGoogleDrive,
   verifyGoogleDriveFile,
@@ -125,5 +127,51 @@ describe('Google Drive v3 storage client', () => {
       expect(msg).not.toContain('super-secret-client-value');
       expect(msg).not.toContain('super-secret-refresh-token');
     }
+  });
+
+  it('deduplicates concurrent OAuth token refreshes and refreshes after expiry', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ access_token: 'concurrent-token-1', expires_in: 1 }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ access_token: 'concurrent-token-2', expires_in: 3600 }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const [t1, t2, t3] = await Promise.all([
+      getGoogleDriveAccessToken(),
+      getGoogleDriveAccessToken(),
+      getGoogleDriveAccessToken(),
+    ]);
+    expect(t1).toBe('concurrent-token-1');
+    expect(t2).toBe('concurrent-token-1');
+    expect(t3).toBe('concurrent-token-1');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    // expires_in=1 means expiresAtMs - 60_000 is already in the past, so next call refreshes
+    const refreshed = await getGoogleDriveAccessToken();
+    expect(refreshed).toBe('concurrent-token-2');
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('validates RESOURCE_STORAGE_PROVIDER and rejects unknown providers', () => {
+    delete process.env.RESOURCE_STORAGE_PROVIDER;
+    expect(getResourceStorageProviderMode()).toBe('GOOGLE_DRIVE');
+
+    process.env.RESOURCE_STORAGE_PROVIDER = 'local';
+    expect(getResourceStorageProviderMode()).toBe('LOCAL');
+
+    process.env.RESOURCE_STORAGE_PROVIDER = 's3-unsupported';
+    expect(() => getResourceStorageProviderMode()).toThrowError(
+      GoogleDriveStorageError,
+    );
   });
 });

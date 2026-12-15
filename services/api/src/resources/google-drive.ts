@@ -1,3 +1,7 @@
+import { createHash } from 'node:crypto';
+import { Readable } from 'node:stream';
+import type { ReadableStream as WebReadableStream } from 'node:stream/web';
+
 export interface GoogleDriveConfig {
   clientId: string;
   clientSecret: string;
@@ -29,9 +33,22 @@ interface CachedAccessToken {
 }
 
 let cachedToken: CachedAccessToken | null = null;
+let inFlightTokenRequest: { cacheKey: string; promise: Promise<string> } | null = null;
 
 export function clearGoogleDriveTokenCache(): void {
   cachedToken = null;
+  inFlightTokenRequest = null;
+}
+
+export function getResourceStorageProviderMode(): 'GOOGLE_DRIVE' | 'LOCAL' {
+  const raw = process.env.RESOURCE_STORAGE_PROVIDER?.trim().toLowerCase();
+  if (!raw || raw === 'google_drive') return 'GOOGLE_DRIVE';
+  if (raw === 'local') return 'LOCAL';
+  throw new GoogleDriveStorageError(
+    'DRIVE_NOT_CONFIGURED',
+    `Unknown RESOURCE_STORAGE_PROVIDER "${raw}". Expected "google_drive" or "local".`,
+    503,
+  );
 }
 
 export function getGoogleDriveConfig(): GoogleDriveConfig | null {
@@ -91,7 +108,11 @@ async function fetchWithTimeout(
 export async function getGoogleDriveAccessToken(
   config: GoogleDriveConfig = requireDriveConfig(),
 ): Promise<string> {
-  const cacheKey = `${config.clientId}:${config.rootFolderId}`;
+  const tokenFingerprint = createHash('sha256')
+    .update(`${config.clientSecret}:${config.refreshToken}`)
+    .digest('hex')
+    .slice(0, 16);
+  const cacheKey = `${config.clientId}:${config.rootFolderId}:${tokenFingerprint}`;
   const now = Date.now();
   if (
     cachedToken &&
@@ -101,52 +122,67 @@ export async function getGoogleDriveAccessToken(
     return cachedToken.token;
   }
 
-  const body = new URLSearchParams({
-    client_id: config.clientId,
-    client_secret: config.clientSecret,
-    refresh_token: config.refreshToken,
-    grant_type: 'refresh_token',
-  });
-
-  const response = await fetchWithTimeout(
-    'https://oauth2.googleapis.com/token',
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: body.toString(),
-    },
-    30_000,
-    'DRIVE_AUTH_FAILED',
-  );
-
-  if (!response.ok) {
-    cachedToken = null;
-    throw new GoogleDriveStorageError(
-      'DRIVE_AUTH_FAILED',
-      `Google Drive OAuth token exchange failed with status ${response.status}.`,
-      502,
-    );
+  if (inFlightTokenRequest && inFlightTokenRequest.cacheKey === cacheKey) {
+    return inFlightTokenRequest.promise;
   }
 
-  const data = (await response.json()) as {
-    access_token?: string;
-    expires_in?: number;
-  };
-  if (!data.access_token) {
-    throw new GoogleDriveStorageError(
-      'DRIVE_AUTH_FAILED',
-      'Google Drive OAuth response did not include an access token.',
-      502,
-    );
-  }
+  const refreshPromise = (async () => {
+    const body = new URLSearchParams({
+      client_id: config.clientId,
+      client_secret: config.clientSecret,
+      refresh_token: config.refreshToken,
+      grant_type: 'refresh_token',
+    });
 
-  const ttlMs = Math.max(60, Number(data.expires_in ?? 3600)) * 1000;
-  cachedToken = {
-    token: data.access_token,
-    expiresAtMs: now + ttlMs,
-    cacheKey,
-  };
-  return data.access_token;
+    const response = await fetchWithTimeout(
+      'https://oauth2.googleapis.com/token',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: body.toString(),
+      },
+      30_000,
+      'DRIVE_AUTH_FAILED',
+    );
+
+    if (!response.ok) {
+      cachedToken = null;
+      throw new GoogleDriveStorageError(
+        'DRIVE_AUTH_FAILED',
+        `Google Drive OAuth token exchange failed with status ${response.status}.`,
+        502,
+      );
+    }
+
+    const data = (await response.json()) as {
+      access_token?: string;
+      expires_in?: number;
+    };
+    if (!data.access_token) {
+      throw new GoogleDriveStorageError(
+        'DRIVE_AUTH_FAILED',
+        'Google Drive OAuth response did not include an access token.',
+        502,
+      );
+    }
+
+    const ttlMs = Math.max(60, Number(data.expires_in ?? 3600)) * 1000;
+    cachedToken = {
+      token: data.access_token,
+      expiresAtMs: Date.now() + ttlMs,
+      cacheKey,
+    };
+    return data.access_token;
+  })();
+
+  inFlightTokenRequest = { cacheKey, promise: refreshPromise };
+  try {
+    return await refreshPromise;
+  } finally {
+    if (inFlightTokenRequest?.promise === refreshPromise) {
+      inFlightTokenRequest = null;
+    }
+  }
 }
 
 export interface DriveFileMetadata {
@@ -291,9 +327,9 @@ export async function uploadFileToGoogleDrive(input: {
   return verified;
 }
 
-export async function downloadFileFromGoogleDrive(
+export async function downloadStreamFromGoogleDrive(
   driveFileId: string,
-): Promise<Buffer> {
+): Promise<Readable> {
   const config = requireDriveConfig();
   const accessToken = await getGoogleDriveAccessToken(config);
   const url =
@@ -325,7 +361,21 @@ export async function downloadFileFromGoogleDrive(
     );
   }
 
-  return Buffer.from(await response.arrayBuffer());
+  if (response.body) {
+    return Readable.fromWeb(response.body as unknown as WebReadableStream);
+  }
+  return Readable.from(Buffer.from(await response.arrayBuffer()));
+}
+
+export async function downloadFileFromGoogleDrive(
+  driveFileId: string,
+): Promise<Buffer> {
+  const stream = await downloadStreamFromGoogleDrive(driveFileId);
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
 }
 
 export async function deleteFileFromGoogleDrive(
