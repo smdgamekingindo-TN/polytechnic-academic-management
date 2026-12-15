@@ -1325,7 +1325,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: resourceId == null
+                onPressed: resourceId == null || resourceId!.trim().isEmpty
                     ? null
                     : () {
                         final start = int.tryParse(startCtrl.text.trim());
@@ -1350,7 +1350,7 @@ class _TimetableScreenState extends State<TimetableScreen>
         },
       ),
     );
-    if (ok == true && resourceId != null) {
+    if (ok == true && resourceId != null && resourceId!.trim().isNotEmpty) {
       try {
         await _runAuth((t) => widget.api.createUnavailability(
               t,
