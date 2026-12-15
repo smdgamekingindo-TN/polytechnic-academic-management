@@ -121,7 +121,6 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
           },
           select: {
             teacherId: true,
-            roomId: true,
             sectionId: true,
             dayOfWeek: true,
             startsAtMinute: true,
@@ -164,7 +163,6 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
         unavailability: unavailable.flatMap(item => [
           ...(item.sectionId ? [{ resourceType: 'SECTION' as const, resourceId: item.sectionId, dayOfWeek: item.dayOfWeek, startsAtMinute: item.startsAtMinute, endsAtMinute: item.endsAtMinute }] : []),
           ...(item.teacherId ? [{ resourceType: 'TEACHER' as const, resourceId: item.teacherId, dayOfWeek: item.dayOfWeek, startsAtMinute: item.startsAtMinute, endsAtMinute: item.endsAtMinute }] : []),
-          ...(item.roomId ? [{ resourceType: 'ROOM' as const, resourceId: item.roomId, dayOfWeek: item.dayOfWeek, startsAtMinute: item.startsAtMinute, endsAtMinute: item.endsAtMinute }] : []),
         ]),
         existingEntries: publishedEntries.map(item => ({
           dayOfWeek: item.dayOfWeek,
