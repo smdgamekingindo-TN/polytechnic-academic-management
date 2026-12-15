@@ -23,6 +23,16 @@ const base = (): GeneratorInput => ({
 });
 
 describe('weekly timetable generation engine', () => {
+  it('generates a timetable without any manually configured availability restrictions', () => {
+    const input = base();
+    input.unavailability = [];
+    const result = generateWeeklySchedule(input);
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.entries).toHaveLength(4);
+    }
+  });
+
   it('allocates all theory periods and a consecutive practical block', () => {
     const result = generateWeeklySchedule(base());
     expect(result.ok).toBe(true);
