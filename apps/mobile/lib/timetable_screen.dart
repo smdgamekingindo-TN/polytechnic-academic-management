@@ -55,6 +55,7 @@ class _TimetableScreenState extends State<TimetableScreen>
   List<Map<String, dynamic>> _branches = [];
   List<Map<String, dynamic>> _sections = [];
   List<Map<String, dynamic>> _assignments = [];
+  List<Map<String, dynamic>> _subjects = [];
   List<Map<String, dynamic>> _teachers = [];
   List<Map<String, dynamic>> _rooms = [];
   List<Map<String, dynamic>> _scheduleDays = [];
@@ -122,6 +123,9 @@ class _TimetableScreenState extends State<TimetableScreen>
                 branches.any((b) => b['id'] == _selectedBranchId)
             ? _selectedBranchId
             : (branches.isNotEmpty ? branches.first['id'] as String : null);
+        final subjects = branchId != null
+            ? await widget.api.listSubjects(token, branchId: branchId)
+            : <Map<String, dynamic>>[];
         final sections = branchId != null
             ? await widget.api.listSections(token, branchId)
             : <Map<String, dynamic>>[];
@@ -157,6 +161,7 @@ class _TimetableScreenState extends State<TimetableScreen>
           payload: {
             'branches': branches,
             'assignments': assignments,
+            'subjects': subjects,
             'teachers': teachers,
             'rooms': rooms,
             'days': days,
@@ -171,6 +176,7 @@ class _TimetableScreenState extends State<TimetableScreen>
         setState(() {
           _branches = branches;
           _assignments = assignments;
+          _subjects = subjects;
           _teachers = teachers;
           _rooms = rooms;
           _scheduleDays = days;
@@ -197,6 +203,8 @@ class _TimetableScreenState extends State<TimetableScreen>
           _branches = (payload['branches'] as List<dynamic>)
               .cast<Map<String, dynamic>>();
           _assignments = (payload['assignments'] as List<dynamic>)
+              .cast<Map<String, dynamic>>();
+          _subjects = (payload['subjects'] as List<dynamic>? ?? const [])
               .cast<Map<String, dynamic>>();
           _teachers = (payload['teachers'] as List<dynamic>)
               .cast<Map<String, dynamic>>();
@@ -288,6 +296,12 @@ class _TimetableScreenState extends State<TimetableScreen>
         final sections = reloadSections && _selectedBranchId != null
             ? await widget.api.listSections(token, _selectedBranchId!)
             : _sections;
+        if (reloadSections && _selectedBranchId != null) {
+          _subjects = await widget.api.listSubjects(
+            token,
+            branchId: _selectedBranchId,
+          );
+        }
         final sectionId = _selectedSectionId != null &&
                 sections.any((s) => s['id'] == _selectedSectionId)
             ? _selectedSectionId
@@ -1047,9 +1061,21 @@ class _TimetableScreenState extends State<TimetableScreen>
                 const Text(
                   'Configure theory periods/week, practical/lab periods/week, lab block hours, and preferred lab.',
                 ),
-                const SizedBox(height: 8),
+                if (_isAdmin) ...[
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: FilledButton.icon(
+                      onPressed: _busy || _selectedSectionId == null
+                          ? null
+                          : _createTeachingAssignmentDialog,
+                      icon: const Icon(Icons.add),
+                      label: const Text('Assign Subject & Teacher'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                ],
                 if (sectionAssignments.isEmpty)
-                  const Text('No teaching assignments in this section.')
+                  const Text('No teaching assignments in this section. Use "Assign Subject & Teacher" to connect a subject, teacher and section.')
                 else
                   for (final a in sectionAssignments)
                     ListTile(
@@ -1071,6 +1097,121 @@ class _TimetableScreenState extends State<TimetableScreen>
         ),
       ],
     );
+  }
+
+  Future<void> _createTeachingAssignmentDialog() async {
+    if (!_isAdmin || _selectedSectionId == null) return;
+    if (_subjects.isEmpty || _teachers.isEmpty) {
+      setState(() {
+        _error = _subjects.isEmpty
+            ? 'No subjects exist for this branch. Create or import branch subjects first.'
+            : 'No teachers exist in this college. Add teachers first.';
+      });
+      return;
+    }
+
+    String subjectId = _subjects.first['id'] as String;
+    String teacherId = _teachers.first['id'] as String;
+    String? formError;
+    final created = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Assign Subject to Section'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (formError != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      formError!,
+                      style: const TextStyle(color: Color(0xFF991B1B)),
+                    ),
+                  ),
+                DropdownButtonFormField<String>(
+                  initialValue: subjectId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Subject'),
+                  items: [
+                    for (final subject in _subjects)
+                      DropdownMenuItem(
+                        value: subject['id'] as String,
+                        child: Text(
+                          '${subject['code']} — ${subject['name']}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) => setDialogState(() {
+                    if (value != null) subjectId = value;
+                    formError = null;
+                  }),
+                ),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  initialValue: teacherId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Teacher'),
+                  items: [
+                    for (final teacher in _teachers)
+                      DropdownMenuItem(
+                        value: teacher['id'] as String,
+                        child: Text(
+                          '${teacher['teacherCode'] ?? ''} — ${teacher['fullName']}',
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                  ],
+                  onChanged: (value) => setDialogState(() {
+                    if (value != null) teacherId = value;
+                    formError = null;
+                  }),
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'The selected teacher will be assigned to this subject for the currently selected section.',
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Assign'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (created == true) {
+      setState(() {
+        _busy = true;
+        _error = null;
+      });
+      try {
+        await _runAuth((token) => widget.api.createAssignment(
+              token,
+              teacherId: teacherId,
+              subjectId: subjectId,
+              sectionId: _selectedSectionId!,
+            ));
+        if (mounted) {
+          setState(() => _notice = 'Teaching assignment created.');
+        }
+        await _loadAll();
+      } catch (e) {
+        if (mounted) setState(() => _error = e.toString());
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
   }
 
   Widget _buildTeachersAvailabilityTab() {
