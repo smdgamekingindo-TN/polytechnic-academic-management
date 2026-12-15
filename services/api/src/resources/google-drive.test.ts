@@ -174,4 +174,75 @@ describe('Google Drive v3 storage client', () => {
       GoogleDriveStorageError,
     );
   });
+
+  it('invalidates cached token and retries once on 401 from Google Drive API', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ access_token: 'stale-token', expires_in: 3600 }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ access_token: 'fresh-token', expires_in: 3600 }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 'drive-file-401',
+            name: 'notes.pdf',
+            mimeType: 'application/pdf',
+            size: '100',
+            trashed: false,
+          }),
+          { status: 200 },
+        ),
+      );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const meta = await verifyGoogleDriveFile('drive-file-401');
+    expect(meta?.id).toBe('drive-file-401');
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it('handles 429 rate limits, network interruptions, timeouts, and missing/trashed files safely', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ access_token: 'valid-token', expires_in: 3600 }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response('rate limit', { status: 429 }))
+      .mockRejectedValueOnce(Object.assign(new Error('timed out'), { name: 'TimeoutError' }))
+      .mockRejectedValueOnce(new TypeError('network down'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'trashed-1', trashed: true }), {
+          status: 200,
+        }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 404 }));
+    vi.stubGlobal('fetch', fetchMock);
+
+    await expect(downloadFileFromGoogleDrive('f1')).rejects.toMatchObject({
+      code: 'DRIVE_RATE_LIMITED',
+      statusCode: 429,
+    });
+    await expect(downloadFileFromGoogleDrive('f2')).rejects.toMatchObject({
+      code: 'DRIVE_TIMEOUT',
+      statusCode: 504,
+    });
+    await expect(downloadFileFromGoogleDrive('f3')).rejects.toMatchObject({
+      code: 'DRIVE_DOWNLOAD_FAILED',
+      statusCode: 502,
+    });
+    expect(await verifyGoogleDriveFile('trashed-1')).toBeNull();
+    await expect(deleteFileFromGoogleDrive('missing-1')).resolves.toBeUndefined();
+  });
 });

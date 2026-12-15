@@ -45,6 +45,15 @@ GOOGLE_DRIVE_CLIENT_ID="..."
 GOOGLE_DRIVE_CLIENT_SECRET="..."
 GOOGLE_DRIVE_REFRESH_TOKEN="..."
 GOOGLE_DRIVE_ROOT_FOLDER_ID="..."
+RESOURCE_STORAGE_PROVIDER="google_drive"
+```
+
+7. Restart the API server so the updated environment variables take effect.
+8. Verify live Drive integration against a staging database (uses uniquely named temporary test files and cleans up automatically):
+
+```bash
+cd services/api
+npm run test:integration:drive
 ```
 
 For local development/testing without Google Drive credentials, you may explicitly set:
@@ -53,4 +62,4 @@ For local development/testing without Google Drive credentials, you may explicit
 RESOURCE_STORAGE_PROVIDER="local"
 ```
 
-If Google Drive credentials are missing and `RESOURCE_STORAGE_PROVIDER` is not `"local"`, the API fails safely with `503 DRIVE_NOT_CONFIGURED`.
+If Google Drive credentials are missing (or `RESOURCE_STORAGE_PROVIDER` is set to an unknown value) and `RESOURCE_STORAGE_PROVIDER` is not `"local"`, the API fails safely with `503 DRIVE_NOT_CONFIGURED` and never silently falls back to local storage in production.

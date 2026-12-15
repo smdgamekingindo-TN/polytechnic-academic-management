@@ -45,7 +45,7 @@ Authenticated users can read timetable configuration. Admin-only writes:
 All resources are scoped to the authenticated college. Room branch links are validated against that college. HOD/Teacher room reads include shared rooms and rooms in authorized branches. Weekdays use ISO numbering (Monday=1, Sunday=7). Slot times are minute offsets from midnight; breaks have type `BREAK` and are not lesson periods. Weekly theory/practical period requirements and consecutive practical session lengths are stored per teaching assignment, with an optional preferred laboratory. See [Timetable configuration API](docs/architecture/TIMETABLE_CONFIGURATION_API.md).
 
 ## Important boundaries
-- The web client is online-first; Android classroom workflows are intended to work offline.
+- Android, Windows, and Linux desktop clients share one Flutter codebase and support offline-first classroom attendance/marks drafts and queued synchronization.
 - Offline writes must be durably stored before reporting success.
 - Calculators and generators must operate from local data without network requests; synchronization is optional when connectivity returns.
 - Face recognition and biometric attendance are out of scope; attendance is teacher-controlled and manual.
@@ -57,6 +57,8 @@ All resources are scoped to the authenticated college. Room branch links are val
 - [Project rules](CONTRIBUTING.md)
 - [Architecture](docs/architecture/ARCHITECTURE.md)
 - [Offline synchronization](docs/architecture/OFFLINE_SYNC.md)
+- [Google Drive resource storage setup](docs/architecture/GOOGLE_DRIVE_STORAGE.md)
+- [Production operations runbook](docs/operations/PRODUCTION_RUNBOOK.md)
 - [Offline academic toolkit scope](docs/product/OFFLINE_ACADEMIC_TOOLKIT.md)
 - [Security and privacy](docs/security/SECURITY_PRIVACY.md)
 - [Roadmap](ROADMAP.md)

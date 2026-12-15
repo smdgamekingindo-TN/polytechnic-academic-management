@@ -17,6 +17,7 @@ export class GoogleDriveStorageError extends Error {
       | 'DRIVE_UPLOAD_FAILED'
       | 'DRIVE_DOWNLOAD_FAILED'
       | 'DRIVE_DELETE_FAILED'
+      | 'DRIVE_RATE_LIMITED'
       | 'DRIVE_TIMEOUT',
     message: string,
     public readonly statusCode = 502,
@@ -185,6 +186,55 @@ export async function getGoogleDriveAccessToken(
   }
 }
 
+async function fetchDriveWithAuthRetry(
+  config: GoogleDriveConfig,
+  url: string,
+  init: Omit<RequestInit, 'headers'> & { headers?: Record<string, string> },
+  timeoutMs: number,
+  failureCode: GoogleDriveStorageError['code'],
+): Promise<Response> {
+  const token = await getGoogleDriveAccessToken(config);
+  const response = await fetchWithTimeout(
+    url,
+    {
+      ...init,
+      headers: {
+        ...(init.headers ?? {}),
+        Authorization: `Bearer ${token}`,
+      },
+    },
+    timeoutMs,
+    failureCode,
+  );
+  if (response.status !== 401) {
+    return response;
+  }
+  clearGoogleDriveTokenCache();
+  const refreshedToken = await getGoogleDriveAccessToken(config);
+  return fetchWithTimeout(
+    url,
+    {
+      ...init,
+      headers: {
+        ...(init.headers ?? {}),
+        Authorization: `Bearer ${refreshedToken}`,
+      },
+    },
+    timeoutMs,
+    failureCode,
+  );
+}
+
+function throwRateLimitIfNeeded(response: Response): void {
+  if (response.status === 429) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_RATE_LIMITED',
+      'Google Drive API rate limit exceeded. Please retry shortly.',
+      429,
+    );
+  }
+}
+
 export interface DriveFileMetadata {
   id: string;
   name: string;
@@ -197,22 +247,20 @@ export async function verifyGoogleDriveFile(
   driveFileId: string,
 ): Promise<DriveFileMetadata | null> {
   const config = requireDriveConfig();
-  const accessToken = await getGoogleDriveAccessToken(config);
   const url =
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}` +
     '?fields=id,name,mimeType,size,trashed&supportsAllDrives=true';
 
-  const response = await fetchWithTimeout(
+  const response = await fetchDriveWithAuthRetry(
+    config,
     url,
-    {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    },
+    { method: 'GET' },
     30_000,
     'DRIVE_UPLOAD_FAILED',
   );
 
   if (response.status === 404) return null;
+  throwRateLimitIfNeeded(response);
   if (!response.ok) {
     throw new GoogleDriveStorageError(
       'DRIVE_UPLOAD_FAILED',
@@ -245,14 +293,13 @@ export async function uploadFileToGoogleDrive(input: {
   content: Buffer;
 }): Promise<DriveFileMetadata> {
   const config = requireDriveConfig();
-  const accessToken = await getGoogleDriveAccessToken(config);
 
-  const initResponse = await fetchWithTimeout(
+  const initResponse = await fetchDriveWithAuthRetry(
+    config,
     'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true',
     {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json; charset=UTF-8',
         'X-Upload-Content-Type': input.mimeType,
         'X-Upload-Content-Length': String(input.content.byteLength),
@@ -267,6 +314,7 @@ export async function uploadFileToGoogleDrive(input: {
     'DRIVE_UPLOAD_FAILED',
   );
 
+  throwRateLimitIfNeeded(initResponse);
   if (!initResponse.ok) {
     throw new GoogleDriveStorageError(
       'DRIVE_UPLOAD_FAILED',
@@ -298,6 +346,7 @@ export async function uploadFileToGoogleDrive(input: {
     'DRIVE_UPLOAD_FAILED',
   );
 
+  throwRateLimitIfNeeded(uploadResponse);
   if (!uploadResponse.ok) {
     throw new GoogleDriveStorageError(
       'DRIVE_UPLOAD_FAILED',
@@ -331,17 +380,14 @@ export async function downloadStreamFromGoogleDrive(
   driveFileId: string,
 ): Promise<Readable> {
   const config = requireDriveConfig();
-  const accessToken = await getGoogleDriveAccessToken(config);
   const url =
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}` +
     '?alt=media&supportsAllDrives=true';
 
-  const response = await fetchWithTimeout(
+  const response = await fetchDriveWithAuthRetry(
+    config,
     url,
-    {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    },
+    { method: 'GET' },
     120_000,
     'DRIVE_DOWNLOAD_FAILED',
   );
@@ -353,6 +399,7 @@ export async function downloadStreamFromGoogleDrive(
       404,
     );
   }
+  throwRateLimitIfNeeded(response);
   if (!response.ok) {
     throw new GoogleDriveStorageError(
       'DRIVE_DOWNLOAD_FAILED',
@@ -382,17 +429,14 @@ export async function deleteFileFromGoogleDrive(
   driveFileId: string,
 ): Promise<void> {
   const config = requireDriveConfig();
-  const accessToken = await getGoogleDriveAccessToken(config);
   const url =
     `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}` +
     '?supportsAllDrives=true';
 
-  const response = await fetchWithTimeout(
+  const response = await fetchDriveWithAuthRetry(
+    config,
     url,
-    {
-      method: 'DELETE',
-      headers: { Authorization: `Bearer ${accessToken}` },
-    },
+    { method: 'DELETE' },
     30_000,
     'DRIVE_DELETE_FAILED',
   );
@@ -400,6 +444,7 @@ export async function deleteFileFromGoogleDrive(
   if (response.status === 404 || response.ok) {
     return;
   }
+  throwRateLimitIfNeeded(response);
 
   throw new GoogleDriveStorageError(
     'DRIVE_DELETE_FAILED',
