@@ -70,7 +70,6 @@ class _TimetableScreenState extends State<TimetableScreen>
   String? _selectedVersionId;
   String _viewMode = 'SECTION'; // SECTION | TEACHER | ROOM
   String? _filterTeacherId;
-  String? _filterRoomId;
 
   String get _role =>
       (widget.user['role'] as String? ?? 'TEACHER').toUpperCase();
@@ -536,11 +535,7 @@ class _TimetableScreenState extends State<TimetableScreen>
             .where((e) =>
                 e['teachingAssignment']?['teacher']?['id'] == _filterTeacherId)
             .toList()
-        : _viewMode == 'ROOM' && _filterRoomId != null
-            ? allEntries
-                .where((e) => e['room']?['id'] == _filterRoomId)
-                .toList()
-            : allEntries;
+        : allEntries;
     final workingDays = _scheduleDays
         .where((d) => d['isWorking'] == true)
         .map((d) => d['dayOfWeek'] as int)
@@ -683,7 +678,6 @@ class _TimetableScreenState extends State<TimetableScreen>
                 segments: const [
                   ButtonSegment(value: 'SECTION', label: Text('Section')),
                   ButtonSegment(value: 'TEACHER', label: Text('Teacher')),
-                  ButtonSegment(value: 'ROOM', label: Text('Room')),
                 ],
                 selected: {_viewMode},
                 onSelectionChanged: (sel) => setState(() {
@@ -692,11 +686,6 @@ class _TimetableScreenState extends State<TimetableScreen>
                       _filterTeacherId == null &&
                       _teachers.isNotEmpty) {
                     _filterTeacherId = _teachers.first['id'] as String;
-                  }
-                  if (_viewMode == 'ROOM' &&
-                      _filterRoomId == null &&
-                      _rooms.isNotEmpty) {
-                    _filterRoomId = _rooms.first['id'] as String;
                   }
                 }),
               ),
@@ -718,26 +707,6 @@ class _TimetableScreenState extends State<TimetableScreen>
                         ),
                     ],
                     onChanged: (v) => setState(() => _filterTeacherId = v),
-                  ),
-                ),
-              if (_viewMode == 'ROOM')
-                SizedBox(
-                  width: 220,
-                  child: DropdownButtonFormField<String>(
-                    initialValue: _filterRoomId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(labelText: 'Room / Lab'),
-                    items: [
-                      for (final r in _rooms)
-                        DropdownMenuItem(
-                          value: r['id'] as String,
-                          child: Text(
-                            '${r['code']} — ${r['name']}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                    ],
-                    onChanged: (v) => setState(() => _filterRoomId = v),
                   ),
                 ),
               if (_canManage && isDraft) ...[
