@@ -1,0 +1,359 @@
+export interface GoogleDriveConfig {
+  clientId: string;
+  clientSecret: string;
+  refreshToken: string;
+  rootFolderId: string;
+}
+
+export class GoogleDriveStorageError extends Error {
+  constructor(
+    public readonly code:
+      | 'DRIVE_NOT_CONFIGURED'
+      | 'DRIVE_AUTH_FAILED'
+      | 'DRIVE_UPLOAD_FAILED'
+      | 'DRIVE_DOWNLOAD_FAILED'
+      | 'DRIVE_DELETE_FAILED'
+      | 'DRIVE_TIMEOUT',
+    message: string,
+    public readonly statusCode = 502,
+  ) {
+    super(message);
+    this.name = 'GoogleDriveStorageError';
+  }
+}
+
+interface CachedAccessToken {
+  token: string;
+  expiresAtMs: number;
+  cacheKey: string;
+}
+
+let cachedToken: CachedAccessToken | null = null;
+
+export function clearGoogleDriveTokenCache(): void {
+  cachedToken = null;
+}
+
+export function getGoogleDriveConfig(): GoogleDriveConfig | null {
+  const clientId = process.env.GOOGLE_DRIVE_CLIENT_ID?.trim() ?? '';
+  const clientSecret = process.env.GOOGLE_DRIVE_CLIENT_SECRET?.trim() ?? '';
+  const refreshToken = process.env.GOOGLE_DRIVE_REFRESH_TOKEN?.trim() ?? '';
+  const rootFolderId = process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID?.trim() ?? '';
+  if (!clientId || !clientSecret || !refreshToken || !rootFolderId) {
+    return null;
+  }
+  return { clientId, clientSecret, refreshToken, rootFolderId };
+}
+
+export function isExplicitLocalResourceStorage(): boolean {
+  return process.env.RESOURCE_STORAGE_PROVIDER?.trim().toLowerCase() === 'local';
+}
+
+function requireDriveConfig(): GoogleDriveConfig {
+  const config = getGoogleDriveConfig();
+  if (!config) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_NOT_CONFIGURED',
+      'Google Drive resource storage is not configured on the server.',
+      503,
+    );
+  }
+  return config;
+}
+
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit,
+  timeoutMs: number,
+  failureCode: GoogleDriveStorageError['code'],
+): Promise<Response> {
+  try {
+    return await fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'TimeoutError') {
+      throw new GoogleDriveStorageError(
+        'DRIVE_TIMEOUT',
+        'Google Drive request timed out. Please retry.',
+        504,
+      );
+    }
+    throw new GoogleDriveStorageError(
+      failureCode,
+      'Network error while communicating with Google Drive.',
+      502,
+    );
+  }
+}
+
+export async function getGoogleDriveAccessToken(
+  config: GoogleDriveConfig = requireDriveConfig(),
+): Promise<string> {
+  const cacheKey = `${config.clientId}:${config.rootFolderId}`;
+  const now = Date.now();
+  if (
+    cachedToken &&
+    cachedToken.cacheKey === cacheKey &&
+    cachedToken.expiresAtMs - 60_000 > now
+  ) {
+    return cachedToken.token;
+  }
+
+  const body = new URLSearchParams({
+    client_id: config.clientId,
+    client_secret: config.clientSecret,
+    refresh_token: config.refreshToken,
+    grant_type: 'refresh_token',
+  });
+
+  const response = await fetchWithTimeout(
+    'https://oauth2.googleapis.com/token',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: body.toString(),
+    },
+    30_000,
+    'DRIVE_AUTH_FAILED',
+  );
+
+  if (!response.ok) {
+    cachedToken = null;
+    throw new GoogleDriveStorageError(
+      'DRIVE_AUTH_FAILED',
+      `Google Drive OAuth token exchange failed with status ${response.status}.`,
+      502,
+    );
+  }
+
+  const data = (await response.json()) as {
+    access_token?: string;
+    expires_in?: number;
+  };
+  if (!data.access_token) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_AUTH_FAILED',
+      'Google Drive OAuth response did not include an access token.',
+      502,
+    );
+  }
+
+  const ttlMs = Math.max(60, Number(data.expires_in ?? 3600)) * 1000;
+  cachedToken = {
+    token: data.access_token,
+    expiresAtMs: now + ttlMs,
+    cacheKey,
+  };
+  return data.access_token;
+}
+
+export interface DriveFileMetadata {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  trashed: boolean;
+}
+
+export async function verifyGoogleDriveFile(
+  driveFileId: string,
+): Promise<DriveFileMetadata | null> {
+  const config = requireDriveConfig();
+  const accessToken = await getGoogleDriveAccessToken(config);
+  const url =
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}` +
+    '?fields=id,name,mimeType,size,trashed&supportsAllDrives=true';
+
+  const response = await fetchWithTimeout(
+    url,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+    30_000,
+    'DRIVE_UPLOAD_FAILED',
+  );
+
+  if (response.status === 404) return null;
+  if (!response.ok) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_UPLOAD_FAILED',
+      `Google Drive metadata check failed with status ${response.status}.`,
+      502,
+    );
+  }
+
+  const data = (await response.json()) as {
+    id?: string;
+    name?: string;
+    mimeType?: string;
+    size?: string | number;
+    trashed?: boolean;
+  };
+  if (!data.id || data.trashed) return null;
+
+  return {
+    id: data.id,
+    name: data.name ?? '',
+    mimeType: data.mimeType ?? 'application/octet-stream',
+    size: Number(data.size ?? 0),
+    trashed: Boolean(data.trashed),
+  };
+}
+
+export async function uploadFileToGoogleDrive(input: {
+  fileName: string;
+  mimeType: string;
+  content: Buffer;
+}): Promise<DriveFileMetadata> {
+  const config = requireDriveConfig();
+  const accessToken = await getGoogleDriveAccessToken(config);
+
+  const initResponse = await fetchWithTimeout(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': input.mimeType,
+        'X-Upload-Content-Length': String(input.content.byteLength),
+      },
+      body: JSON.stringify({
+        name: input.fileName,
+        mimeType: input.mimeType,
+        parents: [config.rootFolderId],
+      }),
+    },
+    30_000,
+    'DRIVE_UPLOAD_FAILED',
+  );
+
+  if (!initResponse.ok) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_UPLOAD_FAILED',
+      `Google Drive resumable upload initiation failed with status ${initResponse.status}.`,
+      502,
+    );
+  }
+
+  const uploadLocation = initResponse.headers.get('location');
+  if (!uploadLocation) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_UPLOAD_FAILED',
+      'Google Drive did not return a resumable upload session URI.',
+      502,
+    );
+  }
+
+  const uploadResponse = await fetchWithTimeout(
+    uploadLocation,
+    {
+      method: 'PUT',
+      headers: {
+        'Content-Type': input.mimeType,
+        'Content-Length': String(input.content.byteLength),
+      },
+      body: new Uint8Array(input.content),
+    },
+    120_000,
+    'DRIVE_UPLOAD_FAILED',
+  );
+
+  if (!uploadResponse.ok) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_UPLOAD_FAILED',
+      `Google Drive file upload failed with status ${uploadResponse.status}.`,
+      502,
+    );
+  }
+
+  const uploaded = (await uploadResponse.json()) as { id?: string };
+  if (!uploaded.id) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_UPLOAD_FAILED',
+      'Google Drive upload completed without a file ID.',
+      502,
+    );
+  }
+
+  const verified = await verifyGoogleDriveFile(uploaded.id);
+  if (!verified) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_UPLOAD_FAILED',
+      'Uploaded Google Drive file could not be verified.',
+      502,
+    );
+  }
+
+  return verified;
+}
+
+export async function downloadFileFromGoogleDrive(
+  driveFileId: string,
+): Promise<Buffer> {
+  const config = requireDriveConfig();
+  const accessToken = await getGoogleDriveAccessToken(config);
+  const url =
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}` +
+    '?alt=media&supportsAllDrives=true';
+
+  const response = await fetchWithTimeout(
+    url,
+    {
+      method: 'GET',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+    120_000,
+    'DRIVE_DOWNLOAD_FAILED',
+  );
+
+  if (response.status === 404) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_DOWNLOAD_FAILED',
+      'The resource file was not found in Google Drive.',
+      404,
+    );
+  }
+  if (!response.ok) {
+    throw new GoogleDriveStorageError(
+      'DRIVE_DOWNLOAD_FAILED',
+      `Google Drive download failed with status ${response.status}.`,
+      502,
+    );
+  }
+
+  return Buffer.from(await response.arrayBuffer());
+}
+
+export async function deleteFileFromGoogleDrive(
+  driveFileId: string,
+): Promise<void> {
+  const config = requireDriveConfig();
+  const accessToken = await getGoogleDriveAccessToken(config);
+  const url =
+    `https://www.googleapis.com/drive/v3/files/${encodeURIComponent(driveFileId)}` +
+    '?supportsAllDrives=true';
+
+  const response = await fetchWithTimeout(
+    url,
+    {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${accessToken}` },
+    },
+    30_000,
+    'DRIVE_DELETE_FAILED',
+  );
+
+  if (response.status === 404 || response.ok) {
+    return;
+  }
+
+  throw new GoogleDriveStorageError(
+    'DRIVE_DELETE_FAILED',
+    `Google Drive delete failed with status ${response.status}.`,
+    502,
+  );
+}

@@ -1226,6 +1226,7 @@ class PamsApi {
     String? subjectId,
     String? resourceType,
     String? search,
+    bool includePending = false,
   }) async {
     final params = <String>[];
     if (curriculumId != null) params.add('curriculumId=$curriculumId');
@@ -1233,6 +1234,7 @@ class PamsApi {
     if (semester != null) params.add('semester=$semester');
     if (subjectId != null) params.add('subjectId=$subjectId');
     if (resourceType != null) params.add('resourceType=$resourceType');
+    if (includePending) params.add('includePending=true');
     if (search != null && search.trim().isNotEmpty) {
       params.add('search=${Uri.encodeQueryComponent(search.trim())}');
     }
@@ -1304,6 +1306,14 @@ class PamsApi {
         token: token,
         method: 'POST',
       ))['resource'] as Map<String, dynamic>;
+
+  Future<void> deleteResource(String token, String resourceId) async {
+    await _request(
+      '/resources/${Uri.encodeComponent(resourceId)}',
+      token: token,
+      method: 'DELETE',
+    );
+  }
 
   Future<List<int>> downloadResourceBytes(
     String token,

@@ -690,7 +690,12 @@ model AcademicResource {
   mimeType            String         @db.VarChar(120) @map("mime_type")
   sizeBytes           BigInt         @map("size_bytes")
   objectPath          String         @unique @map("object_path")
+  driveFileId         String?        @db.VarChar(255) @map("drive_file_id")
+  storageProvider     String         @default("GOOGLE_DRIVE") @db.VarChar(24) @map("storage_provider")
+  lastError           String?        @map("last_error")
   status              ResourceStatus @default(UPLOADING)
+  deletedAt           DateTime?      @map("deleted_at")
+  deletedById         String?        @db.Uuid @map("deleted_by_id")
   createdAt           DateTime       @default(now()) @map("created_at")
   updatedAt           DateTime       @updatedAt @map("updated_at")
   college             College        @relation(fields: [collegeId], references: [id], onDelete: Restrict)
@@ -700,11 +705,26 @@ model AcademicResource {
   subject             CurriculumSubject? @relation(fields: [curriculumSubjectId], references: [id], onDelete: SetNull)
   unit                CurriculumUnit? @relation(fields: [unitId], references: [id], onDelete: SetNull)
   topic               CurriculumTopic? @relation(fields: [topicId], references: [id], onDelete: SetNull)
+  auditEvents         ResourceAuditEvent[]
 
   @@index([collegeId, status, createdAt])
   @@index([curriculumId, branchId, semester])
   @@index([curriculumSubjectId, unitId, topicId])
+  @@index([driveFileId])
   @@map("academic_resources")
+}
+
+model ResourceAuditEvent {
+  id         String           @id @default(uuid()) @db.Uuid
+  resourceId String           @db.Uuid @map("resource_id")
+  actorId    String           @db.Uuid @map("actor_id")
+  action     String           @db.VarChar(40)
+  details    String?          @db.VarChar(500)
+  createdAt  DateTime         @default(now()) @map("created_at")
+  resource   AcademicResource @relation(fields: [resourceId], references: [id], onDelete: Cascade)
+
+  @@index([resourceId, createdAt])
+  @@map("resource_audit_events")
 }
 
 

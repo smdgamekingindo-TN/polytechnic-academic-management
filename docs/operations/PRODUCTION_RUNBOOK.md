@@ -6,7 +6,7 @@
   - `DATABASE_URL` (PostgreSQL 16+ with TLS `?sslmode=require`)
   - `AUTH_ACCESS_TOKEN_SECRET` (random secret of at least 32 characters)
   - `AI_SETTINGS_ENCRYPTION_KEY` (base64-encoded 32-byte key used to encrypt college Gemini API keys at rest)
-  - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET` (or `LOCAL_RESOURCE_STORAGE_DIR` on persistent volume)
+  - `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`, `GOOGLE_DRIVE_ROOT_FOLDER_ID` (see [Google Drive Storage Setup](../architecture/GOOGLE_DRIVE_STORAGE.md))
 
 ## 2. Database Migration & Rollback
 ```bash
@@ -27,7 +27,7 @@ npx prisma migrate deploy
 
 ## 4. Render + Supabase Deployment
 - `render.yaml` at the repository root defines the `pams-api` Render web service (`rootDir: services/api`, build `npm ci && npm run build`, start `npx prisma migrate deploy && npm start`, health check `/api/v1/health/ready`).
-- Set `DATABASE_URL` to your Supabase PostgreSQL connection string (`?sslmode=require`) and configure `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `SUPABASE_STORAGE_BUCKET`, `AUTH_ACCESS_TOKEN_SECRET`, and `AI_SETTINGS_ENCRYPTION_KEY` in the Render dashboard.
+- Set `DATABASE_URL` to your PostgreSQL connection string (`?sslmode=require`) and configure `GOOGLE_DRIVE_CLIENT_ID`, `GOOGLE_DRIVE_CLIENT_SECRET`, `GOOGLE_DRIVE_REFRESH_TOKEN`, `GOOGLE_DRIVE_ROOT_FOLDER_ID`, `AUTH_ACCESS_TOKEN_SECRET`, and `AI_SETTINGS_ENCRYPTION_KEY` in the Render dashboard.
 - Build the Flutter Android release APK pointing to your Render URL:
   ```bash
   PAMS_API_URL="https://your-pams-api.onrender.com" ./apps/mobile/tool/build_release_android.sh

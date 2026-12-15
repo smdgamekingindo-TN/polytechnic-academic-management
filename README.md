@@ -26,7 +26,7 @@ Initial roles are Admin, HOD and Teacher. Student login is not part of the initi
 - **Local storage:** SQLite; `sqflite_common_ffi` provides desktop SQLite support.
 - **Synchronization:** durable operations, idempotency, retry and conflict review.
 - **Hosting:** public internet hosting selected. Both clients retain supported academic work locally and synchronize later.
-- **CI:** GitHub Actions validates the Flutter Android app, API and web client; successful mobile builds publish a debug APK artifact.
+- **CI:** GitHub Actions validates the Flutter Android/Windows/Linux apps and the API; successful mobile builds publish a debug APK artifact.
 
 ## API quick start
 ```bash

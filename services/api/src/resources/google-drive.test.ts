@@ -1,0 +1,129 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  clearGoogleDriveTokenCache,
+  deleteFileFromGoogleDrive,
+  downloadFileFromGoogleDrive,
+  GoogleDriveStorageError,
+  uploadFileToGoogleDrive,
+  verifyGoogleDriveFile,
+} from './google-drive.js';
+
+describe('Google Drive v3 storage client', () => {
+  const originalEnv = { ...process.env };
+
+  beforeEach(() => {
+    clearGoogleDriveTokenCache();
+    process.env.GOOGLE_DRIVE_CLIENT_ID = 'client-id-test';
+    process.env.GOOGLE_DRIVE_CLIENT_SECRET = 'super-secret-client-value';
+    process.env.GOOGLE_DRIVE_REFRESH_TOKEN = 'super-secret-refresh-token';
+    process.env.GOOGLE_DRIVE_ROOT_FOLDER_ID = 'root-folder-id';
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    process.env = { ...originalEnv };
+    clearGoogleDriveTokenCache();
+  });
+
+  it('fails safely with DRIVE_NOT_CONFIGURED when credentials are missing', async () => {
+    delete process.env.GOOGLE_DRIVE_REFRESH_TOKEN;
+    await expect(
+      uploadFileToGoogleDrive({
+        fileName: 'syllabus.pdf',
+        mimeType: 'application/pdf',
+        content: Buffer.from('pdf-bytes'),
+      }),
+    ).rejects.toMatchObject({
+      code: 'DRIVE_NOT_CONFIGURED',
+      statusCode: 503,
+    });
+  });
+
+  it('performs OAuth exchange, resumable upload, and metadata verification', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ access_token: 'drive-access-1', expires_in: 3600 }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(null, {
+          status: 200,
+          headers: { location: 'https://www.googleapis.com/upload/session/123' },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ id: 'drive-file-1' }), { status: 200 }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            id: 'drive-file-1',
+            name: 'syllabus.pdf',
+            mimeType: 'application/pdf',
+            size: '9',
+            trashed: false,
+          }),
+          { status: 200 },
+        ),
+      );
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const meta = await uploadFileToGoogleDrive({
+      fileName: 'syllabus.pdf',
+      mimeType: 'application/pdf',
+      content: Buffer.from('pdf-bytes'),
+    });
+
+    expect(meta.id).toBe('drive-file-1');
+    expect(meta.size).toBe(9);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+    expect(fetchMock.mock.calls[1]?.[0]).toContain('uploadType=resumable');
+    expect(fetchMock.mock.calls[2]?.[0]).toBe(
+      'https://www.googleapis.com/upload/session/123',
+    );
+  });
+
+  it('downloads and deletes files while caching access token', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({ access_token: 'drive-access-2', expires_in: 3600 }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(Buffer.from('hello-drive'), { status: 200 }),
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 204 }));
+
+    vi.stubGlobal('fetch', fetchMock);
+
+    const bytes = await downloadFileFromGoogleDrive('drive-file-2');
+    expect(bytes.toString('utf8')).toBe('hello-drive');
+
+    await deleteFileFromGoogleDrive('drive-file-2');
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it('never leaks client secret or refresh token in OAuth failure errors', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response('invalid_grant', { status: 401 }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    try {
+      await verifyGoogleDriveFile('drive-file-9');
+      expect.unreachable('Expected GoogleDriveStorageError');
+    } catch (error) {
+      expect(error).toBeInstanceOf(GoogleDriveStorageError);
+      const msg = (error as Error).message;
+      expect(msg).not.toContain('super-secret-client-value');
+      expect(msg).not.toContain('super-secret-refresh-token');
+    }
+  });
+});

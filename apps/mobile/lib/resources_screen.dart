@@ -118,6 +118,7 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
           semester: _filterSemester,
           resourceType: _filterType,
           search: _searchCtrl.text,
+          includePending: true,
         );
         if (!mounted) return;
         final userId = widget.user['id'] as String? ?? 'anon';
@@ -336,6 +337,64 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     }
   }
 
+  Future<void> _deleteResource(Map<String, dynamic> resource) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete resource?'),
+        content: Text(
+          'Remove "${resource['title']}" from shared academic resources?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      await _runAuth(
+        (t) => widget.api.deleteResource(t, resource['id'] as String),
+      );
+      _notice = 'Resource deleted.';
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _retryComplete(Map<String, dynamic> resource) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      await _runAuth(
+        (t) => widget.api.completeResourceUpload(t, resource['id'] as String),
+      );
+      _notice = 'Resource verified and marked READY.';
+      await _load();
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -445,18 +504,47 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
                   for (final r in _resources)
                     Card(
                       child: ListTile(
-                        leading: const Icon(Icons.description_outlined),
+                        leading: Icon(
+                          r['status'] == 'UPLOADING'
+                              ? Icons.cloud_upload_outlined
+                              : Icons.description_outlined,
+                        ),
                         title: Text(r['title'] as String? ?? ''),
                         subtitle: Text(
                           '${r['resourceType']} • ${r['fileName']} '
-                          '(${r['sizeBytes']} bytes)\n'
-                          'Uploaded by ${r['uploadedBy']?['fullName'] ?? 'Faculty'}',
+                          '(${r['sizeBytes']} bytes) • '
+                          '${r['storageProvider'] == 'LOCAL' ? 'Local' : 'Google Drive'}\n'
+                          'Uploaded by ${r['uploadedBy']?['fullName'] ?? 'Faculty'}'
+                          '${r['status'] == 'UPLOADING' ? ' • Pending${r['lastError'] != null ? ' (${r['lastError']})' : ''}' : ''}',
                         ),
                         isThreeLine: true,
-                        trailing: IconButton(
-                          tooltip: 'Download',
-                          icon: const Icon(Icons.download_outlined),
-                          onPressed: _busy ? null : () => _downloadResource(r),
+                        trailing: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (r['status'] == 'UPLOADING')
+                              IconButton(
+                                tooltip: 'Verify & Complete',
+                                icon: const Icon(Icons.refresh),
+                                onPressed:
+                                    _busy ? null : () => _retryComplete(r),
+                              )
+                            else
+                              IconButton(
+                                tooltip: 'Download',
+                                icon: const Icon(Icons.download_outlined),
+                                onPressed:
+                                    _busy ? null : () => _downloadResource(r),
+                              ),
+                            if (_role == 'ADMIN' ||
+                                _role == 'HOD' ||
+                                r['uploadedBy']?['id'] == widget.user['id'])
+                              IconButton(
+                                tooltip: 'Delete',
+                                icon: const Icon(Icons.delete_outline),
+                                onPressed:
+                                    _busy ? null : () => _deleteResource(r),
+                              ),
+                          ],
                         ),
                       ),
                     ),
