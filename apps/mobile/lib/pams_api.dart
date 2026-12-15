@@ -918,7 +918,7 @@ class PamsApi {
     required int dayOfWeek,
     required String periodSlotId,
     required String teachingAssignmentId,
-    required String roomId,
+    String? roomId,
     required String sessionType,
   }) async =>
       (await _request(
@@ -929,7 +929,7 @@ class PamsApi {
           'dayOfWeek': dayOfWeek,
           'periodSlotId': periodSlotId,
           'teachingAssignmentId': teachingAssignmentId,
-          'roomId': roomId,
+          if (roomId != null && roomId.isNotEmpty) 'roomId': roomId,
           'sessionType': sessionType,
         },
       ))['entry'] as Map<String, dynamic>;
