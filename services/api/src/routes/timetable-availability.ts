@@ -19,13 +19,19 @@ const scope = (req: any) => ({ collegeId: req.auth.collegeId, role: req.auth.rol
 router.use(authenticate);
 
 router.get('/timetable/unavailability', async (req, res) => {
-  const parsedType = resourceType.safeParse(req.query.resourceType);
-  const parsedId = z.string().uuid().safeParse(req.query.resourceId);
-  if (!parsedType.success || !parsedId.success) {
-    res.status(400).json({ error: { code: 'INVALID_RESOURCE_FILTER', message: 'resourceType and a valid resourceId are required.' } });
+  const hasType = req.query.resourceType !== undefined;
+  const hasId = req.query.resourceId !== undefined;
+  const parsedType = hasType ? resourceType.safeParse(req.query.resourceType) : null;
+  const parsedId = hasId ? z.string().uuid().safeParse(req.query.resourceId) : null;
+  if ((parsedType && !parsedType.success) || (parsedId && !parsedId.success)) {
+    res.status(400).json({ error: { code: 'INVALID_RESOURCE_FILTER', message: 'resourceType must be TEACHER, ROOM, or SECTION and resourceId must be a valid UUID.' } });
     return;
   }
-  const records = await service.listUnavailability(scope(req), parsedType.data, parsedId.data);
+  const records = await service.listUnavailability(
+    scope(req),
+    parsedType?.success ? parsedType.data : undefined,
+    parsedId?.success ? parsedId.data : undefined,
+  );
   res.status(200).json({ unavailability: records });
 });
 

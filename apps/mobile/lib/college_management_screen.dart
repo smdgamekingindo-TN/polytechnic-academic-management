@@ -86,17 +86,29 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
     });
     try {
       final results = await _runAuth((token) async {
-        final college = await widget.api.getCollege(token);
-        final calendar = await widget.api.listCalendarEvents(token);
-        final branches = await widget.api.listBranches(token);
-        final years = await widget.api.listAcademicYears(token);
-        final subjects = await widget.api.listSubjects(token);
-        final teachers = await widget.api.listTeachers(token);
-        final assignments = await widget.api.assignments(token);
-        final rooms = await widget.api.listRooms(token);
-        final users = _isAdmin
-            ? await widget.api.listUsers(token)
-            : <Map<String, dynamic>>[];
+        final top = await Future.wait<dynamic>([
+          widget.api.getCollege(token),
+          widget.api.listCalendarEvents(token),
+          widget.api.listBranches(token),
+          widget.api.listAcademicYears(token),
+          widget.api.listSubjects(token),
+          widget.api.listTeachers(token),
+          widget.api.assignments(token),
+          widget.api.listRooms(token),
+          if (_isAdmin)
+            widget.api.listUsers(token)
+          else
+            Future.value(<Map<String, dynamic>>[]),
+        ]);
+        final college = top[0] as Map<String, dynamic>;
+        final calendar = top[1] as List<Map<String, dynamic>>;
+        final branches = top[2] as List<Map<String, dynamic>>;
+        final years = top[3] as List<Map<String, dynamic>>;
+        final subjects = top[4] as List<Map<String, dynamic>>;
+        final teachers = top[5] as List<Map<String, dynamic>>;
+        final assignments = top[6] as List<Map<String, dynamic>>;
+        final rooms = top[7] as List<Map<String, dynamic>>;
+        final users = top[8] as List<Map<String, dynamic>>;
 
         final yearId = _selectedAcademicYearId != null &&
                 years.any((y) => y['id'] == _selectedAcademicYearId)
@@ -107,18 +119,25 @@ class _CollegeManagementScreenState extends State<CollegeManagementScreen>
             ? _selectedBranchId
             : (branches.isNotEmpty ? branches.first['id'] as String : null);
 
-        final semesters = yearId != null
-            ? await widget.api.listSemesters(token, yearId)
-            : <Map<String, dynamic>>[];
-        final sections = branchId != null
-            ? await widget.api.listSections(token, branchId)
-            : <Map<String, dynamic>>[];
-        final students = await widget.api.listStudents(
-          token,
-          branchId: branchId,
-          academicYearId: yearId,
-          search: _studentSearch,
-        );
+        final dependent = await Future.wait<List<Map<String, dynamic>>>([
+          if (yearId != null)
+            widget.api.listSemesters(token, yearId)
+          else
+            Future.value(<Map<String, dynamic>>[]),
+          if (branchId != null)
+            widget.api.listSections(token, branchId)
+          else
+            Future.value(<Map<String, dynamic>>[]),
+          widget.api.listStudents(
+            token,
+            branchId: branchId,
+            academicYearId: yearId,
+            search: _studentSearch,
+          ),
+        ]);
+        final semesters = dependent[0];
+        final sections = dependent[1];
+        final students = dependent[2];
 
         return {
           'college': college,

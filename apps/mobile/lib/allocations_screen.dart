@@ -76,31 +76,49 @@ class _AllocationsScreenState extends State<AllocationsScreen>
     });
     try {
       await _runAuth((token) async {
-        final branches = await widget.api.listBranches(token);
+        final top = await Future.wait<List<Map<String, dynamic>>>([
+          widget.api.listBranches(token),
+          widget.api.listTeachers(token),
+          widget.api.listRooms(token),
+          widget.api.listExamSessions(token),
+        ]);
+        final branches = top[0];
+        final teachers = top[1];
+        final rooms = top[2];
+        final exams = top[3];
+
         final branchId = _selectedBranchId != null &&
                 branches.any((b) => b['id'] == _selectedBranchId)
             ? _selectedBranchId
             : (branches.isNotEmpty ? branches.first['id'] as String : null);
-        final sections = branchId != null
-            ? await widget.api.listSections(token, branchId)
-            : <Map<String, dynamic>>[];
+
+        final branchDeps = await Future.wait<List<Map<String, dynamic>>>([
+          if (branchId != null)
+            widget.api.listSections(token, branchId)
+          else
+            Future.value(<Map<String, dynamic>>[]),
+          widget.api.listSubjects(token, branchId: branchId),
+        ]);
+        final sections = branchDeps[0];
+        final subjects = branchDeps[1];
+
         final sectionId = _selectedSectionId != null &&
                 sections.any((s) => s['id'] == _selectedSectionId)
             ? _selectedSectionId
             : (sections.isNotEmpty ? sections.first['id'] as String : null);
 
-        final subjects =
-            await widget.api.listSubjects(token, branchId: branchId);
-        final teachers = await widget.api.listTeachers(token);
-        final rooms = await widget.api.listRooms(token);
-        final students = sectionId != null
-            ? await widget.api.students(token, sectionId)
-            : <Map<String, dynamic>>[];
-        final batches = await widget.api.listPracticalBatches(
-          token,
-          sectionId: sectionId,
-        );
-        final exams = await widget.api.listExamSessions(token);
+        final sectionDeps = await Future.wait<List<Map<String, dynamic>>>([
+          if (sectionId != null)
+            widget.api.students(token, sectionId)
+          else
+            Future.value(<Map<String, dynamic>>[]),
+          widget.api.listPracticalBatches(
+            token,
+            sectionId: sectionId,
+          ),
+        ]);
+        final students = sectionDeps[0];
+        final batches = sectionDeps[1];
 
         if (!mounted) return;
         final userId = widget.user['id'] as String? ?? '';

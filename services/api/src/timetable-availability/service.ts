@@ -3,21 +3,55 @@ import { prisma } from '../db/prisma.js';
 type Scope = { collegeId: string; role: 'ADMIN' | 'HOD' | 'TEACHER'; branchIds: string[]; teacherId: string | null };
 type ResourceType = 'TEACHER' | 'ROOM' | 'SECTION';
 
-function resourceWhere(scope: Scope, type: ResourceType, id: string) {
-  if (type === 'TEACHER') return { teacher: { id, collegeId: scope.collegeId, ...(scope.role === 'TEACHER' ? { id: scope.teacherId ?? '__no_teacher__' } : {}) } };
-  if (type === 'ROOM') return { room: { id, collegeId: scope.collegeId, ...(scope.role === 'HOD' ? { OR: [{ branchId: null }, { branchId: { in: scope.branchIds } }] } : {}) } };
-  return { section: { id, branch: { collegeId: scope.collegeId, ...(scope.role === 'HOD' ? { id: { in: scope.branchIds } } : {}) } } };
-}
-
 const select = {
   id: true, teacherId: true, roomId: true, sectionId: true, dayOfWeek: true,
   startsAtMinute: true, endsAtMinute: true, reason: true, createdAt: true, updatedAt: true,
 } as const;
 
-export async function listUnavailability(scope: Scope, type: ResourceType, id: string) {
-  if (scope.role === 'TEACHER' && (type !== 'TEACHER' || id !== scope.teacherId)) return [];
+function scopeWhere(scope: Scope, type?: ResourceType) {
+  const teacherFilter = {
+    teacher: {
+      collegeId: scope.collegeId,
+      ...(scope.role === 'TEACHER' ? { id: scope.teacherId ?? '__no_teacher__' } : {}),
+    },
+  };
+  const roomFilter = {
+    room: {
+      collegeId: scope.collegeId,
+      ...(scope.role === 'HOD' ? { OR: [{ branchId: null }, { branchId: { in: scope.branchIds } }] } : {}),
+    },
+  };
+  const sectionFilter = {
+    section: {
+      branch: {
+        collegeId: scope.collegeId,
+        ...(scope.role === 'HOD' ? { id: { in: scope.branchIds } } : {}),
+      },
+    },
+  };
+  if (type === 'TEACHER') return teacherFilter;
+  if (type === 'ROOM') return roomFilter;
+  if (type === 'SECTION') return sectionFilter;
+  if (scope.role === 'TEACHER') return teacherFilter;
+  return { OR: [teacherFilter, roomFilter, sectionFilter] };
+}
+
+export async function listUnavailability(scope: Scope, type?: ResourceType, id?: string) {
+  if (scope.role === 'TEACHER' && ((type && type !== 'TEACHER') || (id && id !== scope.teacherId))) return [];
+  const idFilter = id
+    ? type === 'TEACHER'
+      ? { teacherId: id }
+      : type === 'ROOM'
+        ? { roomId: id }
+        : type === 'SECTION'
+          ? { sectionId: id }
+          : { OR: [{ teacherId: id }, { roomId: id }, { sectionId: id }] }
+    : {};
   return prisma.timetableUnavailability.findMany({
-    where: { ...resourceWhere(scope, type, id) },
+    where: {
+      ...scopeWhere(scope, type),
+      ...idFilter,
+    },
     orderBy: [{ dayOfWeek: 'asc' }, { startsAtMinute: 'asc' }],
     select,
   });

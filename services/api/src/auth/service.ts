@@ -143,12 +143,39 @@ export async function revokeSession(token: string): Promise<void> {
   });
 }
 
+type AuthUserPayload = ReturnType<typeof publicUser>;
+const authUserCache = new Map<string, { value: AuthUserPayload; expiresAtMs: number }>();
+const AUTH_USER_CACHE_TTL_MS = 10_000;
+
+export function clearAuthUserCache(userId?: string): void {
+  if (userId) {
+    authUserCache.delete(userId);
+  } else {
+    authUserCache.clear();
+  }
+}
+
 export async function getAuthenticatedUser(userId: string) {
+  const now = Date.now();
+  if (!process.env.VITEST) {
+    const cached = authUserCache.get(userId);
+    if (cached && cached.expiresAtMs > now) {
+      return cached.value;
+    }
+  }
   const user = await prisma.user.findFirst({
     where: { id: userId, isActive: true },
     include: { branchAccess: { select: { branchId: true } } },
   });
-  return user ? publicUser(await resolveEffectiveBranchScope(user)) : null;
+  if (!user) {
+    authUserCache.delete(userId);
+    return null;
+  }
+  const resolved = publicUser(await resolveEffectiveBranchScope(user));
+  if (!process.env.VITEST) {
+    authUserCache.set(userId, { value: resolved, expiresAtMs: now + AUTH_USER_CACHE_TTL_MS });
+  }
+  return resolved;
 }
 
 export async function provisionUser(input: {
@@ -234,6 +261,7 @@ export async function updateUser(input: {
   if (input.userId === input.actorId && input.isActive === false) {
     throw new Error('CANNOT_DEACTIVATE_SELF');
   }
+  clearAuthUserCache(input.userId);
   const existing = await prisma.user.findFirst({
     where: { id: input.userId, collegeId: input.collegeId },
     include: { branchAccess: { select: { branchId: true } } },

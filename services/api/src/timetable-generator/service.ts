@@ -16,6 +16,8 @@ type GenerationFailure = {
   message: string;
   code?: string;
   teachingAssignmentIds?: string[];
+  suggestions?: string[];
+  elapsedMs?: number;
   validation?: unknown;
 };
 
@@ -119,42 +121,43 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
 
       const teacherIds = [...new Set(assignments.map(item => item.teacherId))];
       const roomIds = rooms.map(room => room.id);
-      const unavailable = await tx.timetableUnavailability.findMany({
-        where: {
-          OR: [
-            { sectionId: timetable.sectionId },
-            { teacherId: { in: teacherIds } },
-            { roomId: { in: roomIds } },
-          ],
-        },
-        select: {
-          teacherId: true,
-          roomId: true,
-          sectionId: true,
-          dayOfWeek: true,
-          startsAtMinute: true,
-          endsAtMinute: true,
-        },
-      });
-
-      const publishedEntries = await tx.timetableEntry.findMany({
-        where: {
-          timetableVersion: {
-            status: 'PUBLISHED',
-            section: { branch: { collegeId: timetable.section.branch.collegeId } },
+      const [unavailable, publishedEntries] = await Promise.all([
+        tx.timetableUnavailability.findMany({
+          where: {
+            OR: [
+              { sectionId: timetable.sectionId },
+              { teacherId: { in: teacherIds } },
+              { roomId: { in: roomIds } },
+            ],
           },
-          OR: [
-            { teachingAssignment: { teacherId: { in: teacherIds } } },
-            { roomId: { in: roomIds } },
-          ],
-        },
-        select: {
-          dayOfWeek: true,
-          roomId: true,
-          periodSlot: { select: { startsAtMinute: true, endsAtMinute: true } },
-          teachingAssignment: { select: { teacherId: true } },
-        },
-      });
+          select: {
+            teacherId: true,
+            roomId: true,
+            sectionId: true,
+            dayOfWeek: true,
+            startsAtMinute: true,
+            endsAtMinute: true,
+          },
+        }),
+        tx.timetableEntry.findMany({
+          where: {
+            timetableVersion: {
+              status: 'PUBLISHED',
+              section: { branch: { collegeId: timetable.section.branch.collegeId } },
+            },
+            OR: [
+              { teachingAssignment: { teacherId: { in: teacherIds } } },
+              { roomId: { in: roomIds } },
+            ],
+          },
+          select: {
+            dayOfWeek: true,
+            roomId: true,
+            periodSlot: { select: { startsAtMinute: true, endsAtMinute: true } },
+            teachingAssignment: { select: { teacherId: true } },
+          },
+        }),
+      ]);
 
       const input: GeneratorInput = {
         sectionId: timetable.sectionId,
@@ -191,6 +194,8 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
           message: generated.message,
           code: generated.code,
           teachingAssignmentIds: generated.teachingAssignmentIds,
+          suggestions: generated.suggestions,
+          elapsedMs: generated.elapsedMs,
         });
       }
 
@@ -222,7 +227,15 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
         data: { generatedAt: new Date() },
         select: { id: true, sectionId: true, version: true, status: true, generatedAt: true },
       });
-      return { timetable: updated, entryCount: generated.entries.length, searchNodes: generated.searchNodes, validation: validation.validation };
+      return {
+        timetable: updated,
+        entryCount: generated.entries.length,
+        searchNodes: generated.searchNodes,
+        softScore: generated.softScore,
+        softBreakdown: generated.softBreakdown,
+        elapsedMs: generated.elapsedMs,
+        validation: validation.validation,
+      };
     }, { isolationLevel: 'Serializable' });
     return { kind: 'OK' as const, ...result };
   } catch (error) {

@@ -109,17 +109,22 @@ class _ResourcesScreenState extends State<ResourcesScreen> {
     });
     try {
       await _runAuth((token) async {
-        final curriculums = await widget.api.listCurriculums(token);
-        final branches = await widget.api.listBranches(token);
-        final resources = await widget.api.listResources(
-          token,
-          curriculumId: _filterCurriculumId,
-          branchId: _filterBranchId,
-          semester: _filterSemester,
-          resourceType: _filterType,
-          search: _searchCtrl.text,
-          includePending: true,
-        );
+        final results = await Future.wait<List<Map<String, dynamic>>>([
+          widget.api.listCurriculums(token),
+          widget.api.listBranches(token),
+          widget.api.listResources(
+            token,
+            curriculumId: _filterCurriculumId,
+            branchId: _filterBranchId,
+            semester: _filterSemester,
+            resourceType: _filterType,
+            search: _searchCtrl.text,
+            includePending: true,
+          ),
+        ]);
+        final curriculums = results[0];
+        final branches = results[1];
+        final resources = results[2];
         if (!mounted) return;
         final userId = widget.user['id'] as String? ?? 'anon';
         await _cache.put(

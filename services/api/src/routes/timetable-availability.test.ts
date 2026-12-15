@@ -23,8 +23,14 @@ const app = () => { const a = express(); a.use(express.json()); a.use('/api/v1',
 
 describe('timetable availability routes', () => {
   beforeEach(() => { vi.clearAllMocks(); auth.role = 'ADMIN'; auth.branchIds = []; auth.teacherId = null; });
-  it('requires a resource filter when listing availability', async () => {
+  it('lists all college-scoped availability when no filter is provided', async () => {
+    service.listUnavailability.mockResolvedValue([]);
     const response = await request(app()).get('/api/v1/timetable/unavailability');
+    expect(response.status).toBe(200);
+    expect(service.listUnavailability).toHaveBeenCalledWith(expect.objectContaining({ collegeId: auth.collegeId }), undefined, undefined);
+  });
+  it('rejects an invalid resourceId UUID when provided', async () => {
+    const response = await request(app()).get('/api/v1/timetable/unavailability?resourceType=ROOM&resourceId=not-a-uuid');
     expect(response.status).toBe(400);
     expect(service.listUnavailability).not.toHaveBeenCalled();
   });

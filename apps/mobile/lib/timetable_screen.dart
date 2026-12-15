@@ -96,13 +96,24 @@ class _TimetableScreenState extends State<TimetableScreen>
     });
     try {
       await _runAuth((token) async {
-        final branches = await widget.api.listBranches(token);
-        final assignments = await widget.api.assignments(token);
-        final teachers = await widget.api.listTeachers(token);
-        final rooms = await widget.api.listRooms(token);
-        final days = await widget.api.listScheduleDays(token);
-        final slots = await widget.api.listPeriodSlots(token);
-        final unavailability = await widget.api.listUnavailability(token);
+        final topResults = await Future.wait<dynamic>([
+          widget.api.listBranches(token),
+          widget.api.assignments(token),
+          widget.api.listTeachers(token),
+          widget.api.listRooms(token),
+          widget.api.listScheduleDays(token),
+          widget.api.listPeriodSlots(token),
+          widget.api
+              .listUnavailability(token)
+              .catchError((_) => <Map<String, dynamic>>[]),
+        ]);
+        final branches = topResults[0] as List<Map<String, dynamic>>;
+        final assignments = topResults[1] as List<Map<String, dynamic>>;
+        final teachers = topResults[2] as List<Map<String, dynamic>>;
+        final rooms = topResults[3] as List<Map<String, dynamic>>;
+        final days = topResults[4] as List<Map<String, dynamic>>;
+        final slots = topResults[5] as List<Map<String, dynamic>>;
+        final unavailability = topResults[6] as List<Map<String, dynamic>>;
 
         final branchId = _selectedBranchId != null &&
                 branches.any((b) => b['id'] == _selectedBranchId)
@@ -127,8 +138,12 @@ class _TimetableScreenState extends State<TimetableScreen>
         Map<String, dynamic>? detail;
         Map<String, dynamic>? validation;
         if (versionId != null) {
-          detail = await widget.api.getTimetable(token, versionId);
-          validation = await widget.api.validateTimetable(token, versionId);
+          final detailResults = await Future.wait<Map<String, dynamic>>([
+            widget.api.getTimetable(token, versionId),
+            widget.api.validateTimetable(token, versionId),
+          ]);
+          detail = detailResults[0];
+          validation = detailResults[1];
         }
 
         if (!mounted) return;
@@ -271,7 +286,12 @@ class _TimetableScreenState extends State<TimetableScreen>
       final res = await _runAuth(
         (t) => widget.api.generateTimetable(t, _selectedVersionId!),
       );
-      _notice = 'Generated ${res['entryCount']} timetable entries.';
+      final scoreText =
+          res['softScore'] != null ? ' • Score: ${res['softScore']}' : '';
+      final timeText =
+          res['elapsedMs'] != null ? ' in ${res['elapsedMs']}ms' : '';
+      _notice =
+          'Generated ${res['entryCount']} timetable entries$timeText$scoreText.';
       await _loadAll();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
@@ -1032,6 +1052,7 @@ class _TimetableScreenState extends State<TimetableScreen>
     final startCtrl = TextEditingController(text: '540');
     final endCtrl = TextEditingController(text: '600');
     final reasonCtrl = TextEditingController();
+    String? formError;
 
     final ok = await showDialog<bool>(
       context: context,
@@ -1051,6 +1072,14 @@ class _TimetableScreenState extends State<TimetableScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  if (formError != null)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text(
+                        formError!,
+                        style: const TextStyle(color: Color(0xFF991B1B)),
+                      ),
+                    ),
                   DropdownButtonFormField<String>(
                     initialValue: resourceType,
                     decoration:
@@ -1066,24 +1095,34 @@ class _TimetableScreenState extends State<TimetableScreen>
                     onChanged: (v) => setDialogState(() {
                       resourceType = v ?? 'TEACHER';
                       resourceId = null;
+                      formError = null;
                     }),
                   ),
                   const SizedBox(height: 8),
-                  DropdownButtonFormField<String>(
-                    initialValue: resourceId,
-                    decoration: const InputDecoration(labelText: 'Resource'),
-                    items: [
-                      for (final item in items)
-                        DropdownMenuItem(
-                          value: item['id'] as String,
-                          child: Text(
-                            (item['fullName'] ?? item['name'] ?? item['code'])
-                                as String,
+                  if (items.isEmpty)
+                    Text(
+                      'No ${resourceType.toLowerCase()} records available in this scope.',
+                      style: const TextStyle(color: Color(0xFF92400E)),
+                    )
+                  else
+                    DropdownButtonFormField<String>(
+                      initialValue: resourceId,
+                      decoration: const InputDecoration(labelText: 'Resource'),
+                      items: [
+                        for (final item in items)
+                          DropdownMenuItem(
+                            value: item['id'] as String,
+                            child: Text(
+                              (item['fullName'] ?? item['name'] ?? item['code'])
+                                  as String,
+                            ),
                           ),
-                        ),
-                    ],
-                    onChanged: (v) => setDialogState(() => resourceId = v),
-                  ),
+                      ],
+                      onChanged: (v) => setDialogState(() {
+                        resourceId = v;
+                        formError = null;
+                      }),
+                    ),
                   const SizedBox(height: 8),
                   DropdownButtonFormField<int>(
                     initialValue: day,
@@ -1130,7 +1169,29 @@ class _TimetableScreenState extends State<TimetableScreen>
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () => Navigator.pop(ctx, true),
+                onPressed: () {
+                  if (resourceId == null) {
+                    setDialogState(
+                      () =>
+                          formError = 'Please select a resource before saving.',
+                    );
+                    return;
+                  }
+                  final start = int.tryParse(startCtrl.text.trim());
+                  final end = int.tryParse(endCtrl.text.trim());
+                  if (start == null ||
+                      end == null ||
+                      start < 0 ||
+                      end > 1440 ||
+                      end <= start) {
+                    setDialogState(
+                      () => formError =
+                          'Enter valid start and end minutes (0 <= start < end <= 1440).',
+                    );
+                    return;
+                  }
+                  Navigator.pop(ctx, true);
+                },
                 child: const Text('Save'),
               ),
             ],
