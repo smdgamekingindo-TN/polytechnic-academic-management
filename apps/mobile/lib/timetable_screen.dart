@@ -1329,18 +1329,18 @@ class _TimetableScreenState extends State<TimetableScreen>
                     ? null
                     : () {
                         final start = int.tryParse(startCtrl.text.trim());
-                  final end = int.tryParse(endCtrl.text.trim());
-                  if (start == null ||
-                      end == null ||
-                      start < 0 ||
-                      end > 1440 ||
-                      end <= start) {
-                    setDialogState(
-                      () => formError =
-                          'Enter valid start and end minutes (0 <= start < end <= 1440).',
-                    );
-                    return;
-                  }
+                        final end = int.tryParse(endCtrl.text.trim());
+                        if (start == null ||
+                            end == null ||
+                            start < 0 ||
+                            end > 1440 ||
+                            end <= start) {
+                          setDialogState(
+                            () => formError =
+                                'Enter valid start and end minutes (0 <= start < end <= 1440).',
+                          );
+                          return;
+                        }
                         Navigator.pop(ctx, true);
                       },
                 child: const Text('Save'),
