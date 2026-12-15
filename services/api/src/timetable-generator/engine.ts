@@ -89,7 +89,7 @@ export type GeneratorInput = {
   sectionId: string;
   workingDays: number[];
   slots: SchedulingSlot[];
-  rooms: SchedulingRoom[];
+  rooms?: SchedulingRoom[];
   sectionEnrollmentCount: number;
   requirements: SchedulingRequirement[];
   unavailability: SchedulingUnavailability[];
