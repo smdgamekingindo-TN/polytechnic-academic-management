@@ -1147,10 +1147,15 @@ class _TimetableScreenState extends State<TimetableScreen>
                   ],
                 ),
                 const SizedBox(height: 8),
+                const Text(
+                  'You do not need to add availability blocks to generate a timetable. '
+                  'PAMS automatically schedules using teaching assignments, rooms, '
+                  'working days and period slots. Add a restriction here only when '
+                  'a teacher, room or section must be blocked at a specific time.',
+                ),
+                const SizedBox(height: 8),
                 if (_unavailability.isEmpty)
-                  const Text(
-                    'No unavailability windows configured. All working periods are available by default.',
-                  )
+                  const Text('No optional restrictions configured. All otherwise valid periods are considered available.')
                 else
                   for (final u in _unavailability)
                     ListTile(
@@ -1411,29 +1416,24 @@ class _TimetableScreenState extends State<TimetableScreen>
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () {
-                  if (resourceId == null) {
-                    setDialogState(
-                      () =>
-                          formError = 'Please select a resource before saving.',
-                    );
-                    return;
-                  }
-                  final start = int.tryParse(startCtrl.text.trim());
-                  final end = int.tryParse(endCtrl.text.trim());
-                  if (start == null ||
-                      end == null ||
-                      start < 0 ||
-                      end > 1440 ||
-                      end <= start) {
-                    setDialogState(
-                      () => formError =
-                          'Enter valid start and end minutes (0 <= start < end <= 1440).',
-                    );
-                    return;
-                  }
-                  Navigator.pop(ctx, true);
-                },
+                onPressed: resourceId == null || resourceId!.trim().isEmpty
+                    ? null
+                    : () {
+                        final start = int.tryParse(startCtrl.text.trim());
+                        final end = int.tryParse(endCtrl.text.trim());
+                        if (start == null ||
+                            end == null ||
+                            start < 0 ||
+                            end > 1440 ||
+                            end <= start) {
+                          setDialogState(
+                            () => formError =
+                                'Enter valid start and end minutes (0 <= start < end <= 1440).',
+                          );
+                          return;
+                        }
+                        Navigator.pop(ctx, true);
+                      },
                 child: const Text('Save'),
               ),
             ],
@@ -1441,7 +1441,7 @@ class _TimetableScreenState extends State<TimetableScreen>
         },
       ),
     );
-    if (ok == true && resourceId != null) {
+    if (ok == true && resourceId != null && resourceId!.trim().isNotEmpty) {
       try {
         await _runAuth((t) => widget.api.createUnavailability(
               t,
@@ -1454,7 +1454,11 @@ class _TimetableScreenState extends State<TimetableScreen>
             ));
         await _loadAll();
       } catch (e) {
-        if (mounted) setState(() => _error = e.toString());
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not save availability restriction: $e')),
+          );
+        }
       }
     }
     startCtrl.dispose();
