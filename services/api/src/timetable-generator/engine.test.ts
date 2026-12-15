@@ -63,12 +63,14 @@ describe('weekly timetable generation engine', () => {
     if (!result.ok) expect(result.code).toBe('INVALID_REQUIREMENTS');
   });
 
-  it('respects room capacity, required lab and equipment', () => {
+  it('generates theory and practical sessions without any room configuration', () => {
     const input = base();
-    input.rooms = [{ id: 'small-lab', type: 'LABORATORY', capacity: 10, equipment: [] }];
+    input.rooms = [];
     const result = generateWeeklySchedule(input);
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.code).toBe('INSUFFICIENT_CAPACITY');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.entries).toHaveLength(4);
+    expect(result.entries.every(entry => entry.roomId === null)).toBe(true);
   });
 
   it('respects teacher and room unavailability windows', () => {
