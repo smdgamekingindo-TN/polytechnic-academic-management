@@ -1,7 +1,7 @@
 import { prisma } from '../db/prisma.js';
 import type { TimetableScope } from '../timetable-versions/service.js';
 
-type EntryInput = { dayOfWeek: number; periodSlotId: string; teachingAssignmentId: string; roomId: string; sessionType: 'THEORY' | 'PRACTICAL' };
+type EntryInput = { dayOfWeek: number; periodSlotId: string; teachingAssignmentId: string; roomId: string | null; sessionType: 'THEORY' | 'PRACTICAL' };
 type Failure = 'NOT_FOUND' | 'LOCKED' | 'INVALID_ASSIGNMENT' | 'INVALID_SLOT' | 'NON_WORKING_DAY' | 'INVALID_ROOM' | 'ROOM_CAPACITY' | 'REQUIRED_LAB_MISMATCH' | 'SECTION_UNAVAILABLE' | 'TEACHER_UNAVAILABLE' | 'ROOM_UNAVAILABLE' | 'SECTION_CONFLICT' | 'TEACHER_CONFLICT' | 'ROOM_CONFLICT';
 
 const entrySelect = {
@@ -54,22 +54,22 @@ async function validateAndSave(scope: TimetableScope, timetableId: string, input
       select: { id: true, branchId: true, enrollments: { select: { id: true } } },
     });
     if (!section) return { kind: 'NOT_FOUND' as const };
-    const room = await tx.room.findFirst({
+    const room = input.roomId ? await tx.room.findFirst({
       where: {
         id: input.roomId, collegeId: scope.collegeId, isActive: true,
         OR: [{ branchId: null }, { branchId: section.branchId }],
       },
       select: { id: true, type: true, capacity: true },
-    });
-    if (!room) return { kind: 'INVALID_ROOM' as const };
-    if (room.capacity < section.enrollments.length) return { kind: 'ROOM_CAPACITY' as const };
-    if ((input.sessionType === 'PRACTICAL' && room.type !== 'LABORATORY') || (input.sessionType === 'THEORY' && room.type !== 'CLASSROOM')) return { kind: 'INVALID_ROOM' as const };
+    }) : null;
+    if (input.roomId && !room) return { kind: 'INVALID_ROOM' as const };
+    if (room && room.capacity < section.enrollments.length) return { kind: 'ROOM_CAPACITY' as const };
+    if (room && ((input.sessionType === 'PRACTICAL' && room.type !== 'LABORATORY') || (input.sessionType === 'THEORY' && room.type !== 'CLASSROOM'))) return { kind: 'INVALID_ROOM' as const };
 
     const requirement = await tx.timetableRequirement.findUnique({
       where: { teachingAssignmentId: assignment.id },
       select: { requiredLabId: true },
     });
-    if (input.sessionType === 'PRACTICAL' && requirement?.requiredLabId && requirement.requiredLabId !== room.id) return { kind: 'REQUIRED_LAB_MISMATCH' as const };
+    if (room && input.sessionType === 'PRACTICAL' && requirement?.requiredLabId && requirement.requiredLabId !== room.id) return { kind: 'REQUIRED_LAB_MISMATCH' as const };
 
     const overlap = { lt: slot.endsAtMinute };
     const overlapStart = { gt: slot.startsAtMinute };
@@ -79,7 +79,7 @@ async function validateAndSave(scope: TimetableScope, timetableId: string, input
         OR: [
           { sectionId: timetable.sectionId, startsAtMinute: overlap, endsAtMinute: overlapStart },
           { teacherId: assignment.teacherId, startsAtMinute: overlap, endsAtMinute: overlapStart },
-          { roomId: room.id, startsAtMinute: overlap, endsAtMinute: overlapStart },
+          ...(room ? [{ roomId: room.id, startsAtMinute: overlap, endsAtMinute: overlapStart }] : []),
         ],
       },
       select: { sectionId: true, teacherId: true, roomId: true },
@@ -96,7 +96,7 @@ async function validateAndSave(scope: TimetableScope, timetableId: string, input
           { timetableVersionId: timetableId },
           {
             timetableVersion: { status: 'PUBLISHED' },
-            OR: [{ teachingAssignment: { teacherId: assignment.teacherId } }, { roomId: room.id }],
+            OR: [{ teachingAssignment: { teacherId: assignment.teacherId } }, ...(room ? [{ roomId: room.id }] : [])],
           },
         ],
       },
@@ -111,7 +111,7 @@ async function validateAndSave(scope: TimetableScope, timetableId: string, input
     );
     if (collides.some(candidate => candidate.timetableVersionId === timetableId)) return { kind: 'SECTION_CONFLICT' as const };
     if (collides.some(candidate => candidate.teachingAssignment.teacherId === assignment.teacherId)) return { kind: 'TEACHER_CONFLICT' as const };
-    if (collides.some(candidate => candidate.roomId === room.id)) return { kind: 'ROOM_CONFLICT' as const };
+    if (room && collides.some(candidate => candidate.roomId === room.id)) return { kind: 'ROOM_CONFLICT' as const };
 
     const saved = entryId
       ? await tx.timetableEntry.update({ where: { id: entryId }, data: input, select: entrySelect })
