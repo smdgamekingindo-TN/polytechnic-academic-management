@@ -1349,7 +1349,6 @@ class _TimetableScreenState extends State<TimetableScreen>
                 decoration: const InputDecoration(
                     labelText: 'Consecutive Practical Length'),
               ),
-
             ],
           ),
           actions: [
