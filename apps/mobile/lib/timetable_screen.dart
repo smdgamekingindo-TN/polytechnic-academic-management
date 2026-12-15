@@ -1328,14 +1328,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                 onPressed: resourceId == null
                     ? null
                     : () {
-                  if (resourceId == null) {
-                    setDialogState(
-                      () =>
-                          formError = 'No resource is available in this scope. Add or activate a teacher, room or section first.',
-                    );
-                    return;
-                  }
-                  final start = int.tryParse(startCtrl.text.trim());
+                        final start = int.tryParse(startCtrl.text.trim());
                   final end = int.tryParse(endCtrl.text.trim());
                   if (start == null ||
                       end == null ||
@@ -1348,8 +1341,8 @@ class _TimetableScreenState extends State<TimetableScreen>
                     );
                     return;
                   }
-                  Navigator.pop(ctx, true);
-                },
+                        Navigator.pop(ctx, true);
+                      },
                 child: const Text('Save'),
               ),
             ],
