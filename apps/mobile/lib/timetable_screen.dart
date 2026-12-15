@@ -1043,7 +1043,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                   children: [
                     Expanded(
                       child: Text(
-                        'Teacher / Room / Section Unavailability (${_unavailability.length})',
+                        'Optional Availability Restrictions (${_unavailability.length})',
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                     ),
@@ -1056,8 +1056,15 @@ class _TimetableScreenState extends State<TimetableScreen>
                   ],
                 ),
                 const SizedBox(height: 8),
+                const Text(
+                  'You do not need to add availability blocks to generate a timetable. '
+                  'PAMS automatically schedules using teaching assignments, rooms, '
+                  'working days and period slots. Add a restriction here only when '
+                  'a teacher, room or section must be blocked at a specific time.',
+                ),
+                const SizedBox(height: 8),
                 if (_unavailability.isEmpty)
-                  const Text('No unavailability windows configured.')
+                  const Text('No optional restrictions configured. All otherwise valid periods are considered available.')
                 else
                   for (final u in _unavailability)
                     ListTile(
@@ -1318,11 +1325,13 @@ class _TimetableScreenState extends State<TimetableScreen>
                 child: const Text('Cancel'),
               ),
               FilledButton(
-                onPressed: () {
+                onPressed: resourceId == null
+                    ? null
+                    : () {
                   if (resourceId == null) {
                     setDialogState(
                       () =>
-                          formError = 'Please select a resource before saving.',
+                          formError = 'No resource is available in this scope. Add or activate a teacher, room or section first.',
                     );
                     return;
                   }
@@ -1361,7 +1370,11 @@ class _TimetableScreenState extends State<TimetableScreen>
             ));
         await _loadAll();
       } catch (e) {
-        if (mounted) setState(() => _error = e.toString());
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Could not save availability restriction: $e')),
+          );
+        }
       }
     }
     startCtrl.dispose();
