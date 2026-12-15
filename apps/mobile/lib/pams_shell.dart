@@ -39,6 +39,7 @@ class PamsWorkspaceShell extends StatefulWidget {
 
 class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
   int _selectedIndex = 0;
+  final Map<String, Widget> _cachedPages = {};
   final _attendanceStore = AttendanceDraftStore();
   final _marksStore = MarksDraftStore();
   int _pendingSyncCount = 0;
@@ -134,10 +135,27 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
   @override
   void didUpdateWidget(covariant PamsWorkspaceShell oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.user['id'] != widget.user['id'] ||
+        oldWidget.destinations.length != widget.destinations.length) {
+      _cachedPages.clear();
+    }
     if (_selectedIndex >= widget.destinations.length) {
       _selectedIndex = 0;
     }
     _refreshSyncStatus();
+  }
+
+  Widget _buildWorkspaceBody(BuildContext context) {
+    final destinations = widget.destinations;
+    final activeDest = destinations[_selectedIndex];
+    _cachedPages.putIfAbsent(activeDest.id, () => activeDest.builder(context));
+    return IndexedStack(
+      index: _selectedIndex,
+      children: [
+        for (final dest in destinations)
+          _cachedPages[dest.id] ?? const SizedBox.shrink(),
+      ],
+    );
   }
 
   String get _role =>
@@ -213,7 +231,6 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
       );
     }
 
-    final current = destinations[_selectedIndex];
     final width = MediaQuery.sizeOf(context).width;
     final isDesktop = width >= 840;
 
@@ -299,7 +316,7 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
               child: Column(
                 children: [
                   _buildSyncBanner(),
-                  Expanded(child: current.builder(context)),
+                  Expanded(child: _buildWorkspaceBody(context)),
                 ],
               ),
             ),
@@ -321,7 +338,7 @@ class _PamsWorkspaceShellState extends State<PamsWorkspaceShell> {
       body: Column(
         children: [
           _buildSyncBanner(),
-          Expanded(child: current.builder(context)),
+          Expanded(child: _buildWorkspaceBody(context)),
         ],
       ),
       bottomNavigationBar: NavigationBar(

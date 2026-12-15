@@ -67,6 +67,9 @@ class _TimetableScreenState extends State<TimetableScreen>
   String? _selectedBranchId;
   String? _selectedSectionId;
   String? _selectedVersionId;
+  String _viewMode = 'SECTION'; // SECTION | TEACHER | ROOM
+  String? _filterTeacherId;
+  String? _filterRoomId;
 
   String get _role =>
       (widget.user['role'] as String? ?? 'TEACHER').toUpperCase();
@@ -275,24 +278,93 @@ class _TimetableScreenState extends State<TimetableScreen>
     ctrl.dispose();
   }
 
+  Future<void> _reloadSectionState({bool reloadSections = false}) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await _runAuth((token) async {
+        final sections = reloadSections && _selectedBranchId != null
+            ? await widget.api.listSections(token, _selectedBranchId!)
+            : _sections;
+        final sectionId = _selectedSectionId != null &&
+                sections.any((s) => s['id'] == _selectedSectionId)
+            ? _selectedSectionId
+            : (sections.isNotEmpty ? sections.first['id'] as String : null);
+        final versions = sectionId != null
+            ? await widget.api.listSectionTimetables(token, sectionId)
+            : <Map<String, dynamic>>[];
+        final versionId = _selectedVersionId != null &&
+                versions.any((v) => v['id'] == _selectedVersionId)
+            ? _selectedVersionId
+            : (versions.isNotEmpty ? versions.first['id'] as String : null);
+
+        Map<String, dynamic>? detail;
+        Map<String, dynamic>? validation;
+        if (versionId != null) {
+          final detailResults = await Future.wait<Map<String, dynamic>>([
+            widget.api.getTimetable(token, versionId),
+            widget.api.validateTimetable(token, versionId),
+          ]);
+          detail = detailResults[0];
+          validation = detailResults[1];
+        }
+        if (!mounted) return;
+        setState(() {
+          _sections = sections;
+          _selectedSectionId = sectionId;
+          _versions = versions;
+          _selectedVersionId = versionId;
+          _activeTimetable = detail;
+          _validation = validation;
+        });
+      });
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString());
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _generate() async {
-    if (_selectedVersionId == null) return;
+    if (_selectedSectionId == null) return;
     setState(() {
       _busy = true;
       _error = null;
       _notice = null;
     });
     try {
-      final res = await _runAuth(
-        (t) => widget.api.generateTimetable(t, _selectedVersionId!),
-      );
-      final scoreText =
-          res['softScore'] != null ? ' • Score: ${res['softScore']}' : '';
-      final timeText =
-          res['elapsedMs'] != null ? ' in ${res['elapsedMs']}ms' : '';
-      _notice =
-          'Generated ${res['entryCount']} timetable entries$timeText$scoreText.';
-      await _loadAll();
+      await _runAuth((t) async {
+        var targetVersionId = _selectedVersionId;
+        final currentStatus = _activeTimetable?['status'] as String? ?? '';
+        if (targetVersionId == null || currentStatus != 'DRAFT') {
+          final existingDraft =
+              _versions.cast<Map<String, dynamic>?>().firstWhere(
+                    (v) => v?['status'] == 'DRAFT',
+                    orElse: () => null,
+                  );
+          if (existingDraft != null) {
+            targetVersionId = existingDraft['id'] as String;
+          } else {
+            final created = await widget.api.createTimetableVersion(
+              t,
+              _selectedSectionId!,
+              name: 'Auto-Generated',
+            );
+            targetVersionId = created['id'] as String;
+          }
+          _selectedVersionId = targetVersionId;
+        }
+        final res = await widget.api.generateTimetable(t, targetVersionId);
+        final scoreText =
+            res['softScore'] != null ? ' • Score: ${res['softScore']}' : '';
+        final timeText =
+            res['elapsedMs'] != null ? ' in ${res['elapsedMs']}ms' : '';
+        _notice =
+            'Generated ${res['entryCount']} timetable entries$timeText$scoreText.';
+      });
+      await _reloadSectionState();
     } catch (e) {
       if (mounted) setState(() => _error = e.toString());
     } finally {
@@ -440,8 +512,18 @@ class _TimetableScreenState extends State<TimetableScreen>
     final timetable = _activeTimetable;
     final status = timetable?['status'] as String? ?? '';
     final isDraft = status == 'DRAFT';
-    final entries = (timetable?['entries'] as List<dynamic>? ?? const [])
+    final allEntries = (timetable?['entries'] as List<dynamic>? ?? const [])
         .cast<Map<String, dynamic>>();
+    final entries = _viewMode == 'TEACHER' && _filterTeacherId != null
+        ? allEntries
+            .where((e) =>
+                e['teachingAssignment']?['teacher']?['id'] == _filterTeacherId)
+            .toList()
+        : _viewMode == 'ROOM' && _filterRoomId != null
+            ? allEntries
+                .where((e) => e['room']?['id'] == _filterRoomId)
+                .toList()
+            : allEntries;
     final workingDays = _scheduleDays
         .where((d) => d['isWorking'] == true)
         .map((d) => d['dayOfWeek'] as int)
@@ -476,7 +558,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                   _selectedBranchId = v;
                   _selectedSectionId = null;
                   _selectedVersionId = null;
-                  await _loadAll();
+                  await _reloadSectionState(reloadSections: true);
                 },
               ),
             ),
@@ -500,7 +582,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                 onChanged: (v) async {
                   _selectedSectionId = v;
                   _selectedVersionId = null;
-                  await _loadAll();
+                  await _reloadSectionState();
                 },
               ),
             ),
@@ -524,16 +606,22 @@ class _TimetableScreenState extends State<TimetableScreen>
                 ],
                 onChanged: (v) async {
                   _selectedVersionId = v;
-                  await _loadAll();
+                  await _reloadSectionState();
                 },
               ),
             ),
-            if (_canManage && _selectedSectionId != null)
+            if (_canManage && _selectedSectionId != null) ...[
+              FilledButton.icon(
+                onPressed: _busy ? null : _generate,
+                icon: const Icon(Icons.auto_fix_high),
+                label: const Text('Generate Timetable'),
+              ),
               FilledButton.tonalIcon(
                 onPressed: _busy ? null : _createVersion,
                 icon: const Icon(Icons.add),
                 label: const Text('New Version'),
               ),
+            ],
           ],
         ),
         const SizedBox(height: 12),
@@ -541,14 +629,71 @@ class _TimetableScreenState extends State<TimetableScreen>
           Wrap(
             spacing: 8,
             runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Chip(label: Text('Status: $status')),
-              if (_canManage && isDraft) ...[
-                FilledButton.icon(
-                  onPressed: _busy ? null : _generate,
-                  icon: const Icon(Icons.auto_fix_high),
-                  label: const Text('Auto-Generate'),
+              SegmentedButton<String>(
+                segments: const [
+                  ButtonSegment(value: 'SECTION', label: Text('Section')),
+                  ButtonSegment(value: 'TEACHER', label: Text('Teacher')),
+                  ButtonSegment(value: 'ROOM', label: Text('Room')),
+                ],
+                selected: {_viewMode},
+                onSelectionChanged: (sel) => setState(() {
+                  _viewMode = sel.first;
+                  if (_viewMode == 'TEACHER' &&
+                      _filterTeacherId == null &&
+                      _teachers.isNotEmpty) {
+                    _filterTeacherId = _teachers.first['id'] as String;
+                  }
+                  if (_viewMode == 'ROOM' &&
+                      _filterRoomId == null &&
+                      _rooms.isNotEmpty) {
+                    _filterRoomId = _rooms.first['id'] as String;
+                  }
+                }),
+              ),
+              if (_viewMode == 'TEACHER')
+                SizedBox(
+                  width: 220,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _filterTeacherId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Teacher'),
+                    items: [
+                      for (final t in _teachers)
+                        DropdownMenuItem(
+                          value: t['id'] as String,
+                          child: Text(
+                            t['fullName'] as String? ?? '',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _filterTeacherId = v),
+                  ),
                 ),
+              if (_viewMode == 'ROOM')
+                SizedBox(
+                  width: 220,
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _filterRoomId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Room / Lab'),
+                    items: [
+                      for (final r in _rooms)
+                        DropdownMenuItem(
+                          value: r['id'] as String,
+                          child: Text(
+                            '${r['code']} — ${r['name']}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _filterRoomId = v),
+                  ),
+                ),
+              if (_canManage && isDraft) ...[
                 FilledButton.tonalIcon(
                   onPressed: _busy ? null : () => _transition('PUBLISH'),
                   icon: const Icon(Icons.publish),
@@ -647,10 +792,14 @@ class _TimetableScreenState extends State<TimetableScreen>
               ),
             ),
         ] else
-          const Card(
+          Card(
             child: Padding(
-              padding: EdgeInsets.all(16),
-              child: Text('No timetable versions exist for this section yet.'),
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                _canManage && _selectedSectionId != null
+                    ? 'No timetable versions exist for this section yet. Click "Generate Timetable" above to create and generate one automatically.'
+                    : 'No timetable versions exist for this section yet.',
+              ),
             ),
           ),
       ],
