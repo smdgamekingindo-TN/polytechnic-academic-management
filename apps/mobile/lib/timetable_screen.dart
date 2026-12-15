@@ -68,7 +68,7 @@ class _TimetableScreenState extends State<TimetableScreen>
   String? _selectedBranchId;
   String? _selectedSectionId;
   String? _selectedVersionId;
-  String _viewMode = 'SECTION'; // SECTION | TEACHER | ROOM
+  String _viewMode = 'SECTION'; // SECTION | TEACHER
   String? _filterTeacherId;
 
   String get _role =>
