@@ -11,6 +11,9 @@ on:
 permissions:
   contents: read
 
+env:
+  PAMS_API_BASE_URL: ${{ vars.PAMS_API_BASE_URL || 'https://pams-api-b8pj.onrender.com/api/v1' }}
+
 jobs:
   mobile:
     name: Flutter mobile checks
@@ -47,14 +50,42 @@ jobs:
           key: ${{ runner.os }}-gradle-${{ hashFiles('apps/mobile/android/**/*.gradle*', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/pubspec.lock') }}
           restore-keys: |
             ${{ runner.os }}-gradle-
-      - name: Build Android debug APK (retry transient repository throttling)
+      - name: Configure Android release signing (when secrets are provided)
+        id: signing
+        working-directory: apps/mobile
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_STORE_PASSWORD: ${{ secrets.ANDROID_STORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [[ -n "${ANDROID_KEYSTORE_BASE64:-}" && -n "${ANDROID_KEY_ALIAS:-}" && -n "${ANDROID_STORE_PASSWORD:-}" && -n "${ANDROID_KEY_PASSWORD:-}" ]]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/pams-release.jks"
+            cat > android/key.properties <<EOF
+          storePassword=${ANDROID_STORE_PASSWORD}
+          keyPassword=${ANDROID_KEY_PASSWORD}
+          keyAlias=${ANDROID_KEY_ALIAS}
+          storeFile=${RUNNER_TEMP}/pams-release.jks
+          EOF
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Android release signing secrets are not configured; building debug-signed APK instead."
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build Android APK (retry transient repository throttling)
         working-directory: apps/mobile
         shell: bash
         run: |
           set -uo pipefail
           for attempt in 1 2 3; do
             log_file="$(mktemp)"
-            if flutter build apk --debug 2>&1 | tee "$log_file"; then
+            if [[ "${{ steps.signing.outputs.signed }}" == "true" ]]; then
+              build_cmd=(bash tool/build_release_android.sh)
+            else
+              build_cmd=(flutter build apk --debug --dart-define="PAMS_API_BASE_URL=${PAMS_API_BASE_URL}")
+            fi
+            if "${build_cmd[@]}" 2>&1 | tee "$log_file"; then
               rm -f "$log_file"
               exit 0
             fi
@@ -75,7 +106,15 @@ jobs:
 
           echo "Android build still failed after 3 attempts." >&2
           exit 1
-      - name: Upload Android debug APK
+      - name: Upload Android release APK
+        if: steps.signing.outputs.signed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pams-android-release-apk
+          path: apps/mobile/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+      - name: Upload Android debug APK (fallback when signing secrets are absent)
+        if: steps.signing.outputs.signed != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: pams-android-debug-apk
@@ -91,10 +130,8 @@ jobs:
         include:
           - os: ubuntu-latest
             platform: linux
-            artifact_path: apps/mobile/build/linux/x64/release/bundle/
           - os: windows-latest
             platform: windows
-            artifact_path: apps/mobile/build/windows/x64/runner/Release/
     steps:
       - uses: actions/checkout@v4
       - uses: subosito/flutter-action@v2
@@ -124,19 +161,38 @@ jobs:
         run: |
           flutter create --platforms=linux,windows --org edu.pams .
           bash tool/apply_branding.sh
-      - name: Build Linux desktop
+      - name: Build and package Linux desktop release
         if: matrix.platform == 'linux'
         working-directory: apps/mobile
-        run: flutter build linux --release
-      - name: Build Windows desktop
+        shell: bash
+        run: |
+          flutter build linux --release --dart-define="PAMS_API_BASE_URL=${PAMS_API_BASE_URL}"
+          test -x build/linux/x64/release/bundle/pams_mobile
+          tar -czf build/pams-linux-release.tar.gz -C build/linux/x64/release/bundle .
+      - name: Build and package Windows desktop release
         if: matrix.platform == 'windows'
         working-directory: apps/mobile
-        run: flutter build windows --release
-      - name: Upload desktop application
+        shell: pwsh
+        run: |
+          flutter build windows --release --dart-define="PAMS_API_BASE_URL=${env:PAMS_API_BASE_URL}"
+          $bundleDir = "build/windows/x64/runner/Release"
+          if (-not (Test-Path "$bundleDir/pams_mobile.exe")) { throw "Missing pams_mobile.exe" }
+          if (-not (Test-Path "$bundleDir/flutter_windows.dll")) { throw "Missing flutter_windows.dll" }
+          if (-not (Test-Path "$bundleDir/data")) { throw "Missing data directory" }
+          Compress-Archive -Path "$bundleDir/*" -DestinationPath "build/pams-windows-release.zip" -Force
+      - name: Upload Linux desktop release
+        if: matrix.platform == 'linux'
         uses: actions/upload-artifact@v4
         with:
-          name: pams-${{ matrix.platform }}-release
-          path: ${{ matrix.artifact_path }}
+          name: pams-linux-release
+          path: apps/mobile/build/pams-linux-release.tar.gz
+          if-no-files-found: error
+      - name: Upload Windows desktop release
+        if: matrix.platform == 'windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pams-windows-release
+          path: apps/mobile/build/pams-windows-release.zip
           if-no-files-found: error
 
   api:

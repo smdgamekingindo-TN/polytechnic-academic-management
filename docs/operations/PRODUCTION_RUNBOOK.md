@@ -34,16 +34,16 @@ npx prisma migrate deploy
   cd services/api
   npm run test:integration:drive
   ```
-- Build the Flutter clients pointing to your API URL:
-  - **Android release APK:**
+- Build the Flutter clients pointing to your API URL (`https://pams-api-b8pj.onrender.com/api/v1`):
+  - **Android release APK (signed using `apps/mobile/android/key.properties`):**
     ```bash
-    PAMS_API_URL="https://your-pams-api.onrender.com" ./apps/mobile/tool/build_release_android.sh
+    PAMS_API_BASE_URL="https://pams-api-b8pj.onrender.com/api/v1" ./apps/mobile/tool/build_release_android.sh
     ```
   - **Linux desktop release:**
     ```bash
-    cd apps/mobile && flutter build linux --release --dart-define=PAMS_API_URL=https://your-pams-api.onrender.com
+    cd apps/mobile && flutter build linux --release --dart-define=PAMS_API_BASE_URL=https://pams-api-b8pj.onrender.com/api/v1
     ```
-  - **Windows desktop release (on a Windows 10/11 host with Visual Studio C++ Desktop workload + Flutter):**
+  - **Windows desktop release (on a Windows 10/11 host with Visual Studio C++ Desktop workload + Flutter, or via GitHub Actions `windows-latest`):**
     ```powershell
     cd apps/mobile
     flutter create --platforms=windows --org edu.pams .
@@ -51,14 +51,21 @@ npx prisma migrate deploy
     dart format --set-exit-if-changed .
     flutter analyze
     flutter test
-    flutter build windows --release --dart-define=PAMS_API_URL=https://your-pams-api.onrender.com
+    flutter build windows --release --dart-define=PAMS_API_BASE_URL=https://pams-api-b8pj.onrender.com/api/v1
     ```
 
 ## 5. Health Checks, Security & CI Activation
 - Liveness probe: `GET /api/v1/health/live` -> `200 {"status":"ok"}`
 - Readiness probe: `GET /api/v1/health/ready` -> `200 {"status":"ready","dependencies":{"database":"ok"}}`
 - Enforce TLS 1.2+ at the reverse proxy/load balancer, keep `helmet()` enabled on Express, and do not add wildcard browser CORS (PAMS serves native Android, Windows, and Linux clients).
-- **GitHub Actions CI activation:** If workflows do not run on push (`HTTP 422: Actions has been disabled for this user`), the repository owner must re-enable Actions in GitHub account billing/actions settings and repository **Settings → Actions → General → Allow all actions and reusable workflows**.
+- **GitHub Actions CI activation & Android signing secrets:**
+  1. Re-enable GitHub Actions on the repository owner's account/billing settings and repository **Settings → Actions → General → Allow all actions and reusable workflows**.
+  2. Optionally configure repository variable `PAMS_API_BASE_URL` (defaults to `https://pams-api-b8pj.onrender.com/api/v1`).
+  3. To enable signed release APKs in GitHub Actions (`pams-android-release-apk`), add these GitHub Repository Secrets:
+     - `ANDROID_KEYSTORE_BASE64` (base64 of your `.jks` keystore file)
+     - `ANDROID_KEY_ALIAS` (e.g. `pams`)
+     - `ANDROID_STORE_PASSWORD`
+     - `ANDROID_KEY_PASSWORD`
 
 ## 6. Production Deployment Checklist
 1. Verify all API checks pass (`npm run db:validate && npm run db:generate && npm run typecheck && npm test && npm run build`).
@@ -68,8 +75,15 @@ npx prisma migrate deploy
 5. Verify Android, Linux, and Windows release builds and smoke-test sign-in, offline drafts, and Drive resource upload/download.
 
 ## 7. Initial Admin Bootstrap
+Run this once against the production database (using the Supabase Session Pooler `DATABASE_URL`) when zero users exist. It creates the initial college and `ADMIN` account with `argon2id` password hashing and refuses to run if any user already exists:
 ```bash
 cd services/api
+DATABASE_URL="postgresql://..." \
+BOOTSTRAP_COLLEGE_NAME="Your Polytechnic Name" \
+BOOTSTRAP_COLLEGE_CODE="CODE" \
+BOOTSTRAP_ADMIN_EMAIL="admin@college.edu" \
+BOOTSTRAP_ADMIN_NAME="Principal / Admin Name" \
+BOOTSTRAP_ADMIN_PASSWORD="strong-password-min-12-chars" \
 npm run auth:bootstrap-admin
 ```
-- Immediately change/rotate bootstrap credentials after first sign-in and provision HOD/Teacher accounts via the College Management workspace.
+- There is no public Admin registration endpoint. After signing in through the Flutter app, provision HOD and Teacher accounts via the College Management workspace (`POST /api/v1/auth/users`).
