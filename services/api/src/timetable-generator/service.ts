@@ -136,7 +136,6 @@ export async function generateTimetable(scope: TimetableScope, timetableId: stri
             },
             OR: [
               { teachingAssignment: { teacherId: { in: teacherIds } } },
-              { roomId: { in: roomIds } },
             ],
           },
           select: {
