@@ -1321,10 +1321,6 @@ class _TimetableScreenState extends State<TimetableScreen>
     final lenCtrl = TextEditingController(
       text: '${existing?['practicalSessionLength'] ?? 1}',
     );
-    String? labId = existing?['requiredLabId'] as String?;
-
-    final labs = _rooms.where((r) => r['type'] == 'LABORATORY').toList();
-
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -1353,26 +1349,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                 decoration: const InputDecoration(
                     labelText: 'Consecutive Practical Length'),
               ),
-              if (labs.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                DropdownButtonFormField<String?>(
-                  initialValue: labId,
-                  decoration:
-                      const InputDecoration(labelText: 'Preferred Laboratory'),
-                  items: [
-                    const DropdownMenuItem<String?>(
-                      value: null,
-                      child: Text('Any matching lab'),
-                    ),
-                    for (final l in labs)
-                      DropdownMenuItem<String?>(
-                        value: l['id'] as String,
-                        child: Text('${l['code']} — ${l['name']}'),
-                      ),
-                  ],
-                  onChanged: (v) => setDialogState(() => labId = v),
-                ),
-              ],
+
             ],
           ),
           actions: [
@@ -1396,7 +1373,7 @@ class _TimetableScreenState extends State<TimetableScreen>
               theoryPeriodsPerWeek: int.parse(theoryCtrl.text.trim()),
               practicalPeriodsPerWeek: int.parse(pracCtrl.text.trim()),
               practicalSessionLength: int.parse(lenCtrl.text.trim()),
-              requiredLabId: labId,
+              requiredLabId: null,
             ));
         _notice = 'Timetable requirement saved.';
         await _loadAll();
